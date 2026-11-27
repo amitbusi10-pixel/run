@@ -228,9 +228,9 @@ const UNITS=[
   {t:'משפטים נפוצים עם to be',h:`
    <p>הנה המשפטים שתשתמש בהם כל יום. שמע כל אחד וחזור עליו בקול.</p>
    ${E('My name is Tom.','קוראים לי טום.')}
-   ${E('I\'m 24 years old.','אני בן 24.')}
+   ${E('I\'m 30 years old.','אני בן 30.')}
    ${E('I\'m from Israel.','אני מישראל.')}
-   ${E('I\'m an engineer.','אני מהנדס. (לפני תואר שמתחיל בתנועה: an)')}
+   ${E('I\'m an engineer.','אני מהנדס. (לפני מילה שמתחילה בצליל תנועה אומרים an. נלמד ביחידה 4)')}
    ${E('I\'m tired.','אני עייף.')}
    ${E('I\'m hungry.','אני רעב.')}
    ${E('I\'m at home.','אני בבית.')}
@@ -363,7 +363,7 @@ const UNITS=[
   [`She has ___ orange.`,`an`,`a`,`and`,`at`,`orange מתחיל בתנועה, לכן an.`],
   [`I need ___ umbrella.`,`an`,`a`,`and`,`at`,`umbrella מתחיל בתנועה, לכן an.`],
   [`He drives ___ car.`,`a`,`an`,`and`,`at`,`car מתחיל בעיצור, לכן a.`],
-  [`I wait for ___ hour.`,`an`,`a`,`and`,`one`,`ה ב-hour שותקת, לכן an.`],
+  [`I wait for ___ hour.`,`an`,`a`,`and`,`at`,`ה ב-hour שותקת, לכן an.`],
   [`הרבים של book:`,`books`,`bookes`,`bookies`,`book`,`מוסיפים s.`],
   [`הרבים של box:`,`boxes`,`boxs`,`boxies`,`boxen`,`אחרי x מוסיפים es.`],
   [`הרבים של city:`,`cities`,`citys`,`cityes`,`citis`,`עיצור + y הופך ל-ies.`],
@@ -372,7 +372,7 @@ const UNITS=[
   [`What is this?`,`It's a pen.`,`They're pens.`,`These is a pen.`,`It are a pen.`,`אחד = It's a.`],
   [`What are those?`,`They're cars.`,`It's a car.`,`Those is cars.`,`They a cars.`,`כמה = They're + רבים.`],
   [`There are two ___. (שתי מכוניות)`,`cars`,`car`,`a car`,`an cars`,`אחרי מספר 2 ומעלה: רבים.`],
-  [`___ is a chair here.`,`There`,`This`,`These`,`They`,`There is = יש.`],
+  [`___ is a chair here.`,`There`,`Their`,`These`,`They`,`There is = יש.`],
   [`There ___ two chairs.`,`are`,`is`,`am`,`be`,`שני כיסאות = there are.`]
  ]},
 
@@ -437,7 +437,7 @@ const UNITS=[
  lessons:[
   {t:'הווה פשוט: הרגלים ועובדות',h:`
    <p>הזמן הכי שימושי באנגלית. משתמשים בו כדי לדבר על <b>הרגלים, שגרה ועובדות</b>: מה אני עושה בדרך כלל, איפה אני גר, מה אני אוהב.</p>
-   ${E('I work in Tel Aviv.','אני עובד בתל אביב.')}
+   ${E('I work in Jerusalem.','אני עובד בירושלים.')}
    ${E('We live in Jerusalem.','אנחנו גרים בירושלים.')}
    ${E('They play basketball on Friday.','הם משחקים כדורסל ביום שישי.')}
    ${E('I like coffee.','אני אוהב קפה.')}
@@ -609,7 +609,7 @@ const UNITS=[
   [`איזה משפט נכון?`,`Where do you live?`,`Where you live?`,`Where does you live?`,`Where you do live?`,`מילת שאלה + do + נושא + פועל.`],
   [`איזה משפט נכון?`,`What does he do?`,`What does he does?`,`What he does?`,`What do he do?`,`עם he: does, ואחריו פועל בלי s.`],
   [`Why are you late? ___ the bus is late.`,`Because`,`So`,`Why`,`But`,`על why עונים עם because.`],
-  [`___ one do you want, the red or the blue?`,`Which`,`Who`,`Where`,`How`,`בחירה מתוך כמה אפשרויות: Which.`],
+  [`___ one do you want, the red one or the blue one?`,`Which`,`Who`,`Where`,`How`,`בחירה מתוך כמה אפשרויות: Which.`],
   [`How ___ is the flight? Three hours.`,`long`,`far`,`much`,`many`,`על משך זמן: How long.`],
   [`What ___ of music do you like?`,`kind`,`long`,`much`,`many`,`איזה סוג של = What kind of.`],
   [`How ___ is the station? Two kilometers.`,`far`,`long`,`much`,`old`,`על מרחק: How far.`]
@@ -724,7 +724,7 @@ const UNITS=[
    ${E('When did she come?','מתי היא באה?')}
    ${WARN("אחרי did הפועל רגיל: <span dir=ltr><b>Did you go?</b> ✓, Did you went? ✗</span>. <span dir=ltr><b>I didn't eat</b> ✓, I didn't ate ✗</span>. ועם was / were לא משתמשים ב-did: <span dir=ltr><b>Were you tired?</b> ✓, Did you be tired? ✗</span>.")}
   `}],
- vocab:[['yesterday','אתמול'],['last night','אתמול בלילה'],['last week','בשבוע שעבר'],['ago','לפני (זמן)'],['weekend','סוף שבוע'],['was / were','היה, היו'],['went','הלך, נסע (go)'],['had','היה ל... (have)'],['did','עשה (do)'],['saw','ראה (see)'],['ate','אכל (eat)'],['bought','קנה (buy)'],['came','בא (come)'],['got','קיבל, הגיע (get)'],['made','הכין (make)'],['took','לקח (take)'],['met','פגש (meet)'],['visit','לבקר'],['trip','טיול, נסיעה'],['tired','עייף']],
+ vocab:[['yesterday','אתמול'],['last night','אתמול בלילה'],['last week','בשבוע שעבר'],['ago','לפני (זמן)'],['last year','בשנה שעברה'],['was / were','היה, היו'],['went','הלך, נסע (go)'],['had','היה ל... (have)'],['did','עשה (do)'],['saw','ראה (see)'],['ate','אכל (eat)'],['bought','קנה (buy)'],['came','בא (come)'],['got','קיבל, הגיע (get)'],['made','הכין (make)'],['took','לקח (take)'],['met','פגש (meet)'],['visit','לבקר'],['trip','טיול, נסיעה'],['said','אמר (say)']],
  bank:[
   [`I ___ at home yesterday.`,`was`,`were`,`am`,`did`,`עם I בעבר: was.`],
   [`They ___ in Jerusalem last week.`,`were`,`was`,`are`,`did`,`עם they בעבר: were.`],
@@ -739,7 +739,7 @@ const UNITS=[
   [`I ___ Tom at the party. (meet)`,`met`,`meeted`,`meet`,`meets`,`meet חריג: met.`],
   [`I ___ go to work yesterday.`,`didn't`,`don't`,`wasn't`,`not`,`שלילה בעבר: didn't + פועל רגיל.`],
   [`She didn't ___ the movie.`,`see`,`saw`,`sees`,`seeing`,`אחרי didn't פועל רגיל.`],
-  [`___ you eat breakfast?`,`Did`,`Do`,`Were`,`Was`,`שאלה בעבר עם פועל רגיל: Did.`],
+  [`___ you eat breakfast yesterday?`,`Did`,`Do`,`Were`,`Was`,`שאלה בעבר עם פועל רגיל: Did.`],
   [`Did he call you? No, he ___.`,`didn't`,`doesn't`,`wasn't`,`did`,`שאלה עם Did, תשובה עם didn't.`],
   [`What ___ you do last weekend?`,`did`,`do`,`were`,`was`,`מילת שאלה + did + נושא + פועל.`],
   [`Where did you ___?`,`go`,`went`,`goes`,`going`,`אחרי did פועל רגיל.`],
@@ -803,13 +803,13 @@ u2:[
   F(`Dan and I ___ friends.`,`are`),F(`It ___ a big city.`,`is`),F(`The children ___ happy.`,`are`),F(`I ___ from Israel.`,`am`)]},
  {t:'קיצורים ותרגום',d:`בחלק הראשון כתוב את הצורה המקוצרת (עם גרש). בחלק השני תרגם לאנגלית.`,i:[
   S(`I am →`,`I'm`),S(`She is →`,`She's`),S(`They are →`,`They're`),S(`We are →`,`We're`),S(`He is →`,`He's`),S(`You are →`,`You're`),S(`It is →`,`It's`),
-  F(`אני עייף`,`I am tired`),F(`הוא בבית`,`He is at home`),F(`אנחנו חברים`,`We are friends`),F(`הם מוכנים`,`They are ready`),F(`אני רעב`,`I am hungry`),F(`היא שמחה`,`She is happy`)]},
+  F(`אני עייף`,`I am tired`),F(`הוא בבית`,`He is at home`,`He is home`),F(`אנחנו חברים`,`We are friends`),F(`הם מוכנים`,`They are ready`),F(`אני רעב`,`I am hungry`),F(`היא שמחה`,`She is happy`)]},
  {t:'לבנות משפטים',d:`סדר את המילים למשפט נכון. התחל באות גדולה וסיים בנקודה.`,i:[
   F(`student / a / I / am`,`I am a student`),F(`is / my / name / Tom`,`My name is Tom`),F(`from / am / Israel / I`,`I am from Israel`),
   F(`are / ready / we`,`We are ready`),F(`at / is / he / work`,`He is at work`),F(`tired / they / are / very`,`They are very tired`),
-  F(`is / nice / she / very`,`She is very nice`),F(`old / I / 24 / years / am`,`I am 24 years old`),
+  F(`is / nice / she / very`,`She is very nice`),F(`old / I / 30 / years / am`,`I am 30 years old`),
   M(`איזה משפט נכון?`,`She's a teacher.`,`She are a teacher.`,`She am a teacher.`,`She be a teacher.`),
-  W(`הצג את עצמך ב-4 משפטים: שם, גיל, מאיפה אתה, איך אתה מרגיש עכשיו.`,`My name is Tom. I am 24 years old. I am from Israel. I am fine.`)]}
+  W(`הצג את עצמך ב-4 משפטים: שם, גיל, מאיפה אתה, איך אתה מרגיש עכשיו.`,`My name is Tom. I am 30 years old. I am from Israel. I am fine.`)]}
 ],
 u3:[
  {t:'שלילה',d:`הפוך כל משפט לשלילי (not). כתוב את המשפט המלא.`,i:[
@@ -822,9 +822,9 @@ u3:[
   F(`Are you tired? Yes, ___.`,`I am`),F(`Is she nice? No, ___.`,`she is not`),F(`Are they at home? Yes, ___.`,`they are`),F(`Is he your brother? No, ___.`,`he is not`)]},
  {t:'מילות שאלה ושיחה',d:`כתוב את השאלה באנגלית.`,i:[
   F(`מה שמך?`,`What is your name`),F(`מאיפה אתה?`,`Where are you from`),F(`מה שלומך?`,`How are you`),F(`איפה הטלפון שלי?`,`Where is my phone`),
-  F(`מי הוא?`,`Who is he`),F(`מה זה?`,`What is this`),F(`למה אתה עייף?`,`Why are you tired`),
+  F(`מי הוא?`,`Who is he`),F(`מה זה?`,`What is this`,`What is it`,`What is that`),F(`למה אתה עייף?`,`Why are you tired`),
   M(`מישהו אומר Thank you. מה עונים?`,`You're welcome.`,`I'm welcome.`,`Please.`,`Sorry.`),
-  M(`דרסת למישהו על הרגל. מה אומרים?`,`Sorry!`,`Thank you!`,`Welcome!`,`Hello!`),
+  M(`דרכת למישהו על הרגל. מה אומרים?`,`Sorry!`,`Thank you!`,`Welcome!`,`Hello!`),
   W(`כתוב שיחת היכרות קצרה בין שני אנשים: שלום, שם, נעים להכיר, מאיפה אתה.`,`Hello! My name is Tom. - Hi, I'm Dan. Nice to meet you. - Where are you from? - I'm from Israel.`)]}
 ],
 u4:[
@@ -832,27 +832,27 @@ u4:[
   F(`___ is my pen. (ביד שלי)`,`This`),F(`___ are my shoes. (על הרגליים שלי)`,`These`),F(`___ is a big house. (רחוק)`,`That`),
   F(`___ are my friends. (רחוקים)`,`Those`),F(`___ is a cat. (קרוב)`,`This`),F(`___ are apples. (קרובים)`,`These`),
   F(`What is ___? (קרוב, אחד)`,`this`),F(`What are ___? (רחוק, כמה)`,`those`),
-  M(`Is ___ your car? (שם, רחוק)`,`that`,`this`,`these`,`those`),M(`___ keys are mine. (בידי)`,`These`,`This`,`That`,`Those`)]},
+  M(`Is ___ your car? (שם, רחוק)`,`that`,`this`,`these`,`those`),M(`___ are my keys. (בידי)`,`These`,`This`,`That`,`Those`)]},
  {t:'a / an ורבים',d:`חלק א: a או an. חלק ב: כתוב את הרבים.`,i:[
   F(`___ egg`,`an`),F(`___ banana`,`a`),F(`___ chair`,`a`),F(`___ idea`,`an`),F(`___ orange`,`an`),F(`___ window`,`a`),F(`___ apple`,`an`),F(`___ desk`,`a`),
   F(`book →`,`books`),F(`box →`,`boxes`),F(`city →`,`cities`),F(`man →`,`men`),F(`child →`,`children`),F(`bus →`,`buses`),F(`key →`,`keys`),F(`woman →`,`women`)]},
  {t:'there is / there are ותרגום',d:`השלם, סדר מילים ותרגם.`,i:[
   F(`There ___ a book on the table.`,`is`),F(`There ___ two chairs.`,`are`),F(`There ___ three keys here.`,`are`),F(`There ___ a phone on the bed.`,`is`),
-  F(`chair / is / there / a / here`,`There is a chair here`),F(`there / two / are / windows`,`There are two windows`),
-  F(`יש דלת?`,`Is there a door`),F(`יש שני ספרים`,`There are two books`),F(`זה עט`,`This is a pen`),F(`אלה מפתחות`,`These are keys`),
+  F(`chair / is / there / a / here`,`There is a chair here`,`Is there a chair here`),F(`there / two / are / windows`,`There are two windows`,`Are there two windows`),
+  F(`יש דלת?`,`Is there a door`),F(`יש שני ספרים`,`There are two books`),F(`זה עט`,`This is a pen`,`It is a pen`,`That is a pen`),F(`אלה מפתחות`,`These are keys`,`Those are keys`,`They are keys`),
   W(`תאר את החדר שלך ב-3 משפטים עם There is / There are.`,`There is a bed. There is a table. There are two chairs.`)]}
 ],
 u5:[
  {t:'מספרים',d:`כתוב את המספר באנגלית במילים.`,i:[
   F(`3`,`three`),F(`8`,`eight`),F(`12`,`twelve`),F(`15`,`fifteen`),F(`20`,`twenty`),F(`30`,`thirty`),
-  F(`45`,`forty-five`),F(`50`,`fifty`),F(`67`,`sixty-seven`),F(`99`,`ninety-nine`),F(`100`,`one hundred`),F(`16`,`sixteen`)]},
+  F(`45`,`forty-five`),F(`50`,`fifty`),F(`67`,`sixty-seven`),F(`99`,`ninety-nine`),F(`100`,`one hundred`,`a hundred`),F(`16`,`sixteen`)]},
  {t:'ימים ומילות יחס',d:`ימים, יחס זמן (on / at / in) ותרגום.`,i:[
   F(`The day after Tuesday:`,`Wednesday`),F(`The day before Sunday:`,`Saturday`),F(`The day after Thursday:`,`Friday`),F(`The day before Wednesday:`,`Tuesday`),
   F(`מחר`,`tomorrow`),F(`אתמול`,`yesterday`),F(`היום`,`today`),
   F(`The meeting is ___ Monday.`,`on`),F(`The film is ___ 8 o'clock.`,`at`),F(`My birthday is ___ May.`,`in`),
   F(`I wake up ___ 6:30.`,`at`),F(`We eat dinner ___ the evening.`,`in`)]},
  {t:'השעה',d:`כתוב באנגלית באיזו שעה אנחנו. למשל 3:00 = It is three o'clock.`,i:[
-  F(`3:00`,`It is three o'clock`),F(`5:30`,`It is half past five`),F(`7:15`,`It is quarter past seven`),F(`9:45`,`It is quarter to ten`),
+  F(`3:00`,`It is three o'clock`,`It is three`),F(`5:30`,`It is half past five`,`It is five thirty`),F(`7:15`,`It is quarter past seven`,`It is a quarter past seven`,`It is seven fifteen`),F(`9:45`,`It is quarter to ten`,`It is a quarter to ten`,`It is nine forty-five`),
   F(`4:10`,`It is ten past four`),F(`2:20`,`It is twenty past two`),
   F(`איך שואלים מה השעה?`,`What time is it`),F(`איך שואלים באיזו שעה הפגישה?`,`What time is the meeting`),
   M(`מה השעה 6:30?`,`It's half past six.`,`It's half to six.`,`It's quarter past six.`,`It's six and ten.`),
@@ -860,7 +860,7 @@ u5:[
 ],
 u6:[
  {t:'צורת הפועל (s)',d:`כתוב את הפועל שבסוגריים בצורה הנכונה.`,i:[
-  F(`I (work) ___ in Tel Aviv.`,`work`),F(`He (work) ___ in Haifa.`,`works`),F(`She (live) ___ in Jerusalem.`,`lives`),F(`They (play) ___ basketball.`,`play`),
+  F(`I (work) ___ in Jerusalem.`,`work`),F(`He (work) ___ in Haifa.`,`works`),F(`She (live) ___ in Jerusalem.`,`lives`),F(`They (play) ___ basketball.`,`play`),
   F(`My brother (watch) ___ TV every night.`,`watches`),F(`We (eat) ___ lunch at one.`,`eat`),F(`She (study) ___ English.`,`studies`),
   F(`He (go) ___ to the gym.`,`goes`),F(`My mother (have) ___ a car.`,`has`),F(`You (speak) ___ English very well.`,`speak`),
   F(`The bus (stop) ___ here.`,`stops`),F(`Dan (drink) ___ coffee.`,`drinks`)]},
@@ -868,20 +868,20 @@ u6:[
   F(`אני אוהב קפה`,`I like coffee`),F(`היא עובדת בבית חולים`,`She works at a hospital`,`She works in a hospital`),
   F(`אנחנו גרים בירושלים`,`We live in Jerusalem`),F(`הם משחקים כדורסל`,`They play basketball`),
   F(`הוא צריך טלפון חדש`,`He needs a new phone`),F(`אני רוצה מים`,`I want water`,`I want some water`),
-  F(`היא לומדת אנגלית`,`She studies English`),F(`אנחנו אוכלים ארוחת ערב בשמונה`,`We eat dinner at eight`),
+  F(`היא לומדת אנגלית`,`She studies English`),F(`אנחנו אוכלים ארוחת ערב בשמונה`,`We eat dinner at eight`,`We eat dinner at 8`,`We have dinner at eight`,`We have dinner at 8`),
   F(`אחי נוהג במכונית`,`My brother drives a car`),F(`יש לי מכונית`,`I have a car`)]},
  {t:'מצא את הטעות',d:`בכל משפט יש טעות. כתוב את המשפט מחדש בצורה נכונה.`,i:[
   F(`He work in Haifa.`,`He works in Haifa`),F(`She like coffee.`,`She likes coffee`),F(`I am live in Israel.`,`I live in Israel`),
   F(`They plays football.`,`They play football`),F(`My mother have a car.`,`My mother has a car`),F(`He studys English.`,`He studies English`),
   F(`She watch TV.`,`She watches TV`),F(`I likes pizza.`,`I like pizza`),F(`He go to work.`,`He goes to work`),
-  W(`כתוב 4 משפטים על השגרה שלך: I wake up..., I work..., I eat..., I go...`,`I wake up at six. I work in Tel Aviv. I eat dinner at eight. I go to the gym on Sunday.`)]}
+  W(`כתוב 4 משפטים על השגרה שלך: I wake up..., I work..., I eat..., I go...`,`I wake up at six. I work in Jerusalem. I eat dinner at eight. I go to the gym on Sunday.`)]}
 ],
 u7:[
  {t:'שלילה',d:`הפוך לשלילי עם do not / does not. כתוב משפט שלם.`,i:[
   F(`I like tea.`,`I do not like tea`),F(`She likes tea.`,`She does not like tea`),F(`They work on Friday.`,`They do not work on Friday`),
   F(`He drinks coffee.`,`He does not drink coffee`),F(`We have a car.`,`We do not have a car`),F(`My mother speaks French.`,`My mother does not speak French`),
   F(`I eat meat.`,`I do not eat meat`),F(`She lives in Haifa.`,`She does not live in Haifa`),F(`The shop opens at six.`,`The shop does not open at six`),
-  F(`You know him.`,`You do not know him`)]},
+  F(`You know Tom.`,`You do not know Tom`)]},
  {t:'שאלות',d:`הפוך לשאלה, סדר מילים והשלם תשובות קצרות.`,i:[
   F(`You like pizza.`,`Do you like pizza`),F(`He works here.`,`Does he work here`),F(`She lives in Haifa.`,`Does she live in Haifa`),F(`They play football.`,`Do they play football`),
   F(`Do you speak English? Yes, ___.`,`I do`),F(`Does he have a car? No, ___.`,`he does not`),
@@ -890,19 +890,19 @@ u7:[
  {t:'מילות תדירות',d:`always, usually, often, sometimes, never. שים לב למיקום המילה.`,i:[
   F(`I ___ wake up at six. (תמיד)`,`always`),F(`She ___ eats breakfast. (בדרך כלל)`,`usually`),F(`We ___ go to the gym. (לפעמים)`,`sometimes`),
   F(`I ___ drink tea. (אף פעם)`,`never`),F(`He is ___ late. (תמיד)`,`always`),
-  F(`always / I / coffee / drink`,`I always drink coffee`),F(`is / never / she / late`,`She is never late`),F(`sometimes / we / play / football`,`We sometimes play football`),
+  F(`always / I / coffee / drink`,`I always drink coffee`),F(`is / never / she / late`,`She is never late`),F(`sometimes / we / play / football`,`We sometimes play football`,`Sometimes we play football`),
   F(`אני אף פעם לא אוכל בשר`,`I never eat meat`),F(`היא תמיד מאחרת`,`She is always late`)]},
  {t:'דף חזרה: יחידות 1-7',d:`שאלות מכל מה שלמדת. זה הדף שמכין למבחן.`,i:[
   F(`Dan and I are friends. ___ are happy.`,`We`),F(`My sister is a nurse. ___ works at a hospital.`,`She`),F(`This ___ my phone.`,`is`),F(`There ___ two chairs here.`,`are`),
   F(`He (work) ___ in Haifa.`,`works`),F(`He ___ tea. (לא אוהב)`,`does not like`),F(`What time ___ it?`,`is`),F(`___ she live here?`,`Does`),
   F(`אנחנו לא עייפים`,`We are not tired`),F(`היא לא גרה בחיפה`,`She does not live in Haifa`),
-  W(`כתוב פסקה קצרה (5 משפטים) על עצמך: שם, מאיפה אתה, איפה אתה עובד, מה אתה אוהב ומה אתה אף פעם לא עושה.`,`My name is Tom. I am from Israel. I work in a factory. I like basketball. I never drink tea.`)]}
+  W(`כתוב פסקה קצרה (5 משפטים) על עצמך: שם, מאיפה אתה, איפה אתה עובד, מה אתה אוהב ומה אתה אף פעם לא עושה.`,`My name is Tom. I am from Israel. I work in a big company. I like basketball. I never drink tea.`)]}
 ],
 u8:[
  {t:'מילות שאלה',d:`השלם את מילת השאלה לפי התשובה: what, who, where, when, why, how, which.`,i:[
   F(`___ is your name? My name is Tom.`,`What`),F(`___ do you live? In Jerusalem.`,`Where`),F(`___ is the meeting? On Monday.`,`When`),
   F(`___ are you hungry? Because I don't eat breakfast.`,`Why`),F(`___ is that woman? She is my sister.`,`Who`),F(`___ are you? I'm fine, thanks.`,`How`),
-  F(`___ bag is yours, the black or the red?`,`Which`),F(`___ time is it? It's five o'clock.`,`What`),F(`___ are you from? I'm from Israel.`,`Where`),
+  F(`___ bag do you want, the black one or the red one?`,`Which`),F(`___ time is it? It's five o'clock.`,`What`),F(`___ are you from? I'm from Israel.`,`Where`),
   F(`___ is your birthday? In June.`,`When`),F(`___ is your teacher? Dan is my teacher.`,`Who`),F(`___ do you study English? Because I like it.`,`Why`)]},
  {t:'שאלות של שתי מילים',d:`השלם מילה אחת: old, much, many, often, long, far, time, kind.`,i:[
   F(`How ___ are you? I'm 30.`,`old`),F(`How ___ is it? 20 shekels.`,`much`),F(`How ___ children do they have? Two.`,`many`),
@@ -915,7 +915,7 @@ u8:[
   F(`do / where / you / work`,`Where do you work`),F(`is / your / when / birthday`,`When is your birthday`),F(`are / why / tired / you`,`Why are you tired`),
   F(`does / what / he / do`,`What does he do`),F(`old / how / you / are`,`How old are you`),
   F(`מאיפה אתה?`,`Where are you from`),F(`כמה זה עולה?`,`How much is it`,`How much is this`,`How much does it cost`,`How much does this cost`),
-  F(`באיזו שעה אתה מתעורר?`,`What time do you wake up`),F(`איזה סוג מוזיקה אתה אוהב?`,`What kind of music do you like`),
+  F(`באיזו שעה אתה מתעורר?`,`What time do you wake up`,`When do you wake up`),F(`איזה סוג מוזיקה אתה אוהב?`,`What kind of music do you like`),
   F(`Where you live?`,`Where do you live`),F(`What does she likes?`,`What does she like`),
   W(`כתוב 4 שאלות שתשאל אדם חדש שאתה פוגש, ותשובה קצרה לכל אחת.`,`Where are you from? I'm from Israel. What do you do? I work in a big company. How old are you? I'm 30. What kind of music do you like? I like rock.`)]}
 ],
@@ -924,8 +924,8 @@ u9:[
   F(`I ___ got a car.`,`have`),F(`She ___ got a new phone.`,`has`),F(`We ___ got two children.`,`have`),F(`My brother ___ got a dog.`,`has`),
   F(`They ___ got a big house.`,`have`),F(`___ you got a pen?`,`Have`),F(`___ he got a car?`,`Has`),
   F(`Have you got a car? Yes, I ___.`,`have`),F(`Has she got a brother? No, she ___.`,`has not`),
-  F(`I have got a bike. (שלילה)`,`I have not got a bike`),F(`She has got a car. (שלילה)`,`She has not got a car`),
-  F(`You have got a minute. (שאלה)`,`Have you got a minute`)]},
+  F(`I have got a bike. (שלילה)`,`I have not got a bike`,`I do not have a bike`),F(`She has got a car. (שלילה)`,`She has not got a car`,`She does not have a car`),
+  F(`You have got a minute. (שאלה)`,`Have you got a minute`,`Do you have a minute`)]},
  {t:'can',d:`השלם, תרגם ומצא את הטעות. can't אפשר לכתוב גם cannot.`,i:[
   F(`I ___ swim. (יודע)`,`can`),F(`She ___ drive. (לא יודעת)`,`cannot`,`can not`),F(`___ you help me?`,`Can`),
   F(`Can you cook? Yes, I ___.`,`can`),F(`Can he sing? No, he ___.`,`cannot`,`can not`),
@@ -1006,9 +1006,10 @@ const NAMES={lesson:'הסבר',vocab:'אוצר מילים',vq:'בחינת מיל
 
 /* answer checking */
 const CON={"i'm":'i am',"you're":'you are',"he's":'he is',"she's":'she is',"it's":'it is',"we're":'we are',"they're":'they are',"isn't":'is not',"aren't":'are not',"don't":'do not',"doesn't":'does not',"what's":'what is',"where's":'where is',"who's":'who is',"there's":'there is',"that's":'that is',"how's":'how is',"i've":'i have',"you've":'you have',"we've":'we have',"they've":'they have',"haven't":'have not',"didn't":'did not',"wasn't":'was not',"weren't":'were not',"hasn't":'has not',"can't":'cannot'};
+const CON_NA=Object.fromEntries(Object.entries(CON).map(([k,v])=>[k.replace(/'/g,''),v]).filter(([k])=>!['its','were'].includes(k))); // its / were are real words
 function norm(s,strict){
   s=String(s||'').toLowerCase().replace(/[’‘`´]/g,"'").replace(/[-–]/g,' ').replace(/[.,!?;:"]/g,' ').replace(/\s+/g,' ').trim();
-  if(!strict)s=s.split(' ').map(w=>CON[w]||w).join(' ');
+  if(!strict)s=s.split(' ').map(w=>CON[w]||CON_NA[w]||w).join(' ').replace(/'/g,''); // typed without the apostrophe (Im, dont, oclock) is fine too
   return s;
 }
 const isOk=(it,v)=>it.k==='m'?v===it.c:it.a.some(x=>norm(x,it.s)===norm(v,it.s));

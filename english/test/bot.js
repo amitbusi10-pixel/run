@@ -20,7 +20,22 @@ function ctxOf(node) {
   return document.documentElement;
 }
 
+function layout(view, out) {
+  // nothing may stick out of the screen sideways (a table inside its own scroll box is allowed, but listed)
+  const W = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > W + 1) out.wide.push(view + ': הדף רחב מהמסך');
+  for (const el of app.querySelectorAll('*')) {
+    let sc = null;
+    for (let p = el.parentElement; p && p !== app; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) { sc = p; break; }
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    if (sc) { if (sc.scrollWidth > sc.clientWidth + 1) { const k = view.replace(/ (שאלה|הסבר) .*/, '') + ': טבלה רחבה'; if (!out.scroll.includes(k)) out.scroll.push(k); } continue; }
+    if (r.right > W + 1 || r.left < -1) { out.wide.push(view + ': ' + el.tagName.toLowerCase() + '.' + el.className + ' "' + el.textContent.trim().slice(0, 40) + '"'); break; }
+  }
+}
+
 function scan(view, out) {
+  layout(view, out);
   const w = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode()); ) {
     if (!n.data.trim()) continue;
@@ -36,7 +51,7 @@ function scan(view, out) {
 }
 
 export async function check() {
-  const out = { views: 0, fail: [], textChanged: [], content: [], errors: [], ltrHeb: [] };
+  const out = { views: 0, fail: [], textChanged: [], content: [], errors: [], ltrHeb: [], wide: [], scroll: [] };
   const savedProg = JSON.stringify(prog), savedLS = localStorage.getItem(KEY), savedCfg = scfg;
   scfg = null; // never sync while the bot runs
   const visit = async (name, draw) => {
@@ -55,6 +70,7 @@ export async function check() {
       const n = 'יחידה ' + (i + 1);
       if (u.lessons.length < 4) out.content.push(n + ': פחות מ-4 עמודי הסבר');
       if (u.vocab.length !== 20) out.content.push(n + ': ' + u.vocab.length + ' מילים');
+      ['אנגלית', 'עברית'].forEach((L, x) => { const v = u.vocab.map((w) => w[x].trim()); if (new Set(v).size !== v.length) out.content.push(n + ': מילה כפולה באוצר המילים (' + L + ')'); });
       if (u.bank.length !== 20) out.content.push(n + ': ' + u.bank.length + ' שאלות');
       u.bank.forEach((q, k) => { const all = [q.c, ...q.w]; if (new Set(all).size !== 4 || all.some((x) => !x) || !q.e) out.content.push(n + ': שאלה ' + (k + 1) + ' לא תקינה'); });
       if (!u.hw || u.hw.length < 3) out.content.push(n + ': פחות מ-3 עמודי שיעורי בית');
@@ -101,6 +117,6 @@ export async function check() {
     scfg = savedCfg;
     home();
   }
-  out.ok = !out.fail.length && !out.textChanged.length && !out.content.length && !out.errors.length;
+  out.ok = !out.fail.length && !out.textChanged.length && !out.content.length && !out.errors.length && !out.wide.length;
   return out;
 }
