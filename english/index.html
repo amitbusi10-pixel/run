@@ -677,10 +677,78 @@ const UNITS=[
   [`איזה משפט נכון?`,`I want to learn English.`,`I want learn English.`,`I want to learning English.`,`I wants to learn English.`,`want to + פועל רגיל.`],
   [`Do you want to dance? No, I ___.`,`don't`,`doesn't`,`am not`,`not`,`שאלה עם Do, תשובה עם don't.`],
   [`___ I pay by credit card?`,`Can`,`Am`,`Cans`,`Have`,`לבקש רשות: Can I...?`]
+ ]},
+{id:'u10',name:'עבר פשוט: מה עשיתי אתמול',en:'was / were, -ed, did',
+ lessons:[
+  {t:'was / were: היה, היו',h:`
+   <p>ביחידה 2 למדת am / is / are. בעבר יש רק שתי צורות: <b>was</b> ו-<b>were</b>.</p>
+   ${TBL(['כינוי','הווה','עבר'],[['I','am','was'],['he / she / it','is','was'],['you / we / they','are','were']])}
+   ${E('I was at home yesterday.','הייתי בבית אתמול.')}
+   ${E('She was tired.','היא הייתה עייפה.')}
+   ${E('We were in Jerusalem last week.','היינו בירושלים בשבוע שעבר.')}
+   ${E('The movie was great.','הסרט היה מצוין.')}
+   <h3>שלילה ושאלה</h3>
+   ${E("I wasn't at work.",'לא הייתי בעבודה.')}
+   ${E("They weren't happy.",'הם לא היו שמחים.')}
+   ${E('Were you at home? Yes, I was.','היית בבית? כן.')}
+   ${E("Was it expensive? No, it wasn't.",'זה היה יקר? לא.')}
+   ${E('Where were you yesterday?','איפה היית אתמול?')}
+   ${NOTE('מילות זמן לעבר: <b>yesterday</b> (אתמול), <b>last night</b> (אתמול בלילה), <b>last week</b> (בשבוע שעבר), <b>two days ago</b> (לפני יומיים). ago בא <b>אחרי</b> הזמן.')}
+   ${WARN("wasn't = was not, weren't = were not. עם you תמיד were: <span dir=ltr><b>You were</b> ✓, You was ✗</span>.")}
+  `},
+  {t:'פעלים בעבר: ed ופעלים חריגים',h:`
+   <p>בעבר הפשוט הפועל משתנה, והוא <b>זהה לכל הגופים</b>. אין s ל-he / she / it.</p>
+   <h3>פעלים רגילים: מוסיפים ed</h3>
+   ${TBL(['פועל','עבר','כלל'],[['work','worked','מוסיפים ed'],['like','liked','נגמר ב-e: מוסיפים רק d'],['study','studied','עיצור ואחריו y: ied'],['stop','stopped','מילה קצרה: מכפילים את האות האחרונה']])}
+   ${E('I worked yesterday.','עבדתי אתמול.')}
+   ${E('She watched TV last night.','היא ראתה טלוויזיה אתמול בלילה.')}
+   ${E('We played football.','שיחקנו כדורגל.')}
+   <h3>פעלים חריגים: צורה מיוחדת, לומדים בעל פה</h3>
+   ${TBL(['פועל','עבר','פירוש'],[['go','went','הלך, נסע'],['have','had','היה ל...'],['do','did','עשה'],['see','saw','ראה'],['eat','ate','אכל'],['buy','bought','קנה'],['come','came','בא'],['get','got','קיבל, הגיע'],['make','made','הכין'],['take','took','לקח'],['say','said','אמר'],['meet','met','פגש']])}
+   ${E('I went to work by bus.','נסעתי לעבודה באוטובוס.')}
+   ${E('We had a great weekend.','היה לנו סוף שבוע מצוין.')}
+   ${E('Tom bought a new phone.','טום קנה טלפון חדש.')}
+   ${WARN('בעבר אין s: <span dir=ltr><b>She worked</b> ✓, She workeds ✗</span>. ופועל חריג לא מקבל ed: <span dir=ltr><b>I went</b> ✓, I goed ✗</span>.')}
+  `},
+  {t:'שלילה ושאלה עם did',h:`
+   <p>בשלילה ובשאלה משתמשים ב-<b>did</b> לכל הגופים, והפועל חוזר <b>לצורה הרגילה</b> (כמו במילון).</p>
+   ${TBL(['','מבנה','דוגמה'],[['חיוב','פועל בעבר','I went'],['שלילה',"didn't + פועל רגיל","I didn't go"],['שאלה','Did + נושא + פועל רגיל','Did you go?']])}
+   ${E("I didn't work yesterday.",'לא עבדתי אתמול.')}
+   ${E("She didn't see the movie.",'היא לא ראתה את הסרט.')}
+   ${E('Did you eat? Yes, I did.','אכלת? כן.')}
+   ${E("Did he call you? No, he didn't.",'הוא התקשר אליך? לא.')}
+   <h3>עם מילות שאלה</h3>
+   ${E('What did you do last weekend?','מה עשית בסוף השבוע שעבר?')}
+   ${E('Where did you go?','לאן הלכת?')}
+   ${E('When did she come?','מתי היא באה?')}
+   ${WARN("אחרי did הפועל רגיל: <span dir=ltr><b>Did you go?</b> ✓, Did you went? ✗</span>. <span dir=ltr><b>I didn't eat</b> ✓, I didn't ate ✗</span>. ועם was / were לא משתמשים ב-did: <span dir=ltr><b>Were you tired?</b> ✓, Did you be tired? ✗</span>.")}
+  `}],
+ vocab:[['yesterday','אתמול'],['last night','אתמול בלילה'],['last week','בשבוע שעבר'],['ago','לפני (זמן)'],['weekend','סוף שבוע'],['was / were','היה, היו'],['went','הלך, נסע (go)'],['had','היה ל... (have)'],['did','עשה (do)'],['saw','ראה (see)'],['ate','אכל (eat)'],['bought','קנה (buy)'],['came','בא (come)'],['got','קיבל, הגיע (get)'],['made','הכין (make)'],['took','לקח (take)'],['met','פגש (meet)'],['visit','לבקר'],['trip','טיול, נסיעה'],['tired','עייף']],
+ bank:[
+  [`I ___ at home yesterday.`,`was`,`were`,`am`,`did`,`עם I בעבר: was.`],
+  [`They ___ in Jerusalem last week.`,`were`,`was`,`are`,`did`,`עם they בעבר: were.`],
+  [`You ___ late yesterday.`,`were`,`was`,`are`,`did`,`עם you תמיד were.`],
+  [`___ you tired last night?`,`Were`,`Was`,`Did`,`Are`,`שאלה עם to be בעבר: Were you...?`],
+  [`Was it good? Yes, it ___.`,`was`,`were`,`did`,`is`,`שאלה עם Was, תשובה עם was.`],
+  [`She ___ at work yesterday. (שלילה)`,`wasn't`,`weren't`,`didn't`,`isn't`,`עם she: wasn't.`],
+  [`I ___ TV last night. (watch)`,`watched`,`watch`,`watchs`,`watching`,`פועל רגיל: מוסיפים ed.`],
+  [`He ___ English last year. (study)`,`studied`,`studyed`,`studies`,`study`,`עיצור ואחריו y: ied.`],
+  [`We ___ to the beach on Saturday. (go)`,`went`,`goed`,`go`,`gone`,`go חריג: went.`],
+  [`She ___ a new car. (buy)`,`bought`,`buyed`,`buys`,`buy`,`buy חריג: bought.`],
+  [`I ___ Tom at the party. (meet)`,`met`,`meeted`,`meet`,`meets`,`meet חריג: met.`],
+  [`I ___ go to work yesterday.`,`didn't`,`don't`,`wasn't`,`not`,`שלילה בעבר: didn't + פועל רגיל.`],
+  [`She didn't ___ the movie.`,`see`,`saw`,`sees`,`seeing`,`אחרי didn't פועל רגיל.`],
+  [`___ you eat breakfast?`,`Did`,`Do`,`Were`,`Was`,`שאלה בעבר עם פועל רגיל: Did.`],
+  [`Did he call you? No, he ___.`,`didn't`,`doesn't`,`wasn't`,`did`,`שאלה עם Did, תשובה עם didn't.`],
+  [`What ___ you do last weekend?`,`did`,`do`,`were`,`was`,`מילת שאלה + did + נושא + פועל.`],
+  [`Where did you ___?`,`go`,`went`,`goes`,`going`,`אחרי did פועל רגיל.`],
+  [`איזה משפט נכון?`,`I went home two days ago.`,`I go home two days ago.`,`I went home ago two days.`,`I goed home two days ago.`,`went בעבר, ו-ago בא אחרי הזמן.`],
+  [`איזה משפט נכון?`,`Did you see Tom?`,`Did you saw Tom?`,`Do you saw Tom?`,`Were you see Tom?`,`Did + נושא + פועל רגיל.`],
+  [`We ___ a great weekend. (have)`,`had`,`haved`,`has`,`have`,`have חריג: had.`]
  ]}
 ];
 UNITS.forEach(u=>{u.bank=u.bank.map(Q)});
-const SOON=['עבר פשוט: מה עשיתי אתמול','עתיד: going to ו-will','מילות יחס: in, on, at, to, from','מסעדה ובית קפה, קניות, מלון ושדה תעופה, הגעה ותשלום'];
+const SOON=['עתיד: going to ו-will','מילות יחס: in, on, at, to, from','מסעדה ובית קפה, קניות, מלון ושדה תעופה, הגעה ותשלום'];
 
 /* ===== homework + summaries ===== */
 const F=(q,...a)=>({k:'f',q,a});
@@ -871,6 +939,29 @@ u9:[
   F(`אני רוצה לקנות כרטיס`,`I want to buy a ticket`),F(`היא לא רוצה לבשל`,`She does not want to cook`),
   F(`יש לך דקה?`,`Have you got a minute`,`Do you have a minute`),
   W(`כתוב 4 משפטים על עצמך: מה יש לך (have got), מה אתה יודע לעשות (can), מה אתה לא יודע לעשות (can't) ומה אתה רוצה לעשות (want to).`,`I have got a car. I can drive. I can't sing. I want to travel.`)]}
+],
+u10:[
+ {t:'was / were',d:`השלם was או were, ענה תשובות קצרות, הפוך לשלילה או לשאלה, ותרגם.`,i:[
+  F(`I ___ at home yesterday.`,`was`),F(`They ___ in Jerusalem last week.`,`were`),F(`The movie ___ great.`,`was`),F(`You ___ late.`,`were`),
+  F(`My parents ___ happy.`,`were`),F(`___ you at work yesterday?`,`Were`),
+  F(`Was it expensive? No, it ___.`,`was not`),F(`Were they tired? Yes, they ___.`,`were`),
+  F(`She was at home. (שלילה)`,`She was not at home`),F(`You were tired. (שאלה)`,`Were you tired`),
+  F(`איפה היית אתמול?`,`Where were you yesterday`),F(`הייתי עייף אתמול בלילה`,`I was tired last night`,`Last night I was tired`)]},
+ {t:'פעלים בעבר',d:`כתוב את הפועל בעבר. שים לב לפעלים החריגים. בסוף תרגם.`,i:[
+  F(`I ___ yesterday. (work)`,`worked`),F(`She ___ TV last night. (watch)`,`watched`),F(`We ___ football. (play)`,`played`),
+  F(`He ___ English. (study)`,`studied`),F(`I ___ the movie. (like)`,`liked`),
+  F(`We ___ to the beach. (go)`,`went`),F(`She ___ a new phone. (buy)`,`bought`),F(`I ___ Tom at the party. (meet)`,`met`),
+  F(`He ___ a cake. (make)`,`made`),F(`They ___ pizza. (eat)`,`ate`),F(`I ___ a taxi. (take)`,`took`),
+  F(`נסעתי לעבודה באוטובוס`,`I went to work by bus`),F(`היה לנו סוף שבוע מצוין`,`We had a great weekend`),
+  M(`איזה משפט נכון?`,`She came home late.`,`She comed home late.`,`She come home late.`,`She cames home late.`)]},
+ {t:'שלילה, שאלה וכתיבה',d:`הפוך לשלילה או לשאלה, סדר מילים, מצא את הטעות ותרגם. בסוף כתוב על סוף השבוע שלך.`,i:[
+  F(`I worked yesterday. (שלילה)`,`I did not work yesterday`),F(`She went to the party. (שלילה)`,`She did not go to the party`),
+  F(`You saw the movie. (שאלה)`,`Did you see the movie`),F(`He bought a car. (שאלה)`,`Did he buy a car`),
+  F(`Did you eat? Yes, I ___.`,`did`),F(`Did she call? No, she ___.`,`did not`),
+  F(`did / what / do / you / yesterday`,`What did you do yesterday`),F(`you / where / go / did`,`Where did you go`),
+  F(`Did you went home?`,`Did you go home`),F(`I didn't ate.`,`I did not eat`),
+  F(`לא ראיתי את טום אתמול`,`I did not see Tom yesterday`,`Yesterday I did not see Tom`),
+  W(`כתוב 4-5 משפטים על סוף השבוע שעבר: איפה היית (was), לאן הלכת (went), מה אכלת או קנית, ומה לא עשית (didn't).`,`Last weekend I was at home. On Saturday I went to the beach. I ate pizza with my friends. I didn't work.`)]}
 ]};
 UNITS.forEach(u=>{u.hw=HW[u.id]});
 /* summary pages */
@@ -894,6 +985,8 @@ u7:`<ul><li>שלילה: <b>don't</b> (I, you, we, they) ו-<b>doesn't</b> (he, s
  <div class="warnbox"><b>טעויות נפוצות:</b> ״Does he works?״. ״He don't like״. ״I don't never go״. ״He always is late״.</div>`,
 u8:`<ul><li>מילת השאלה באה ראשונה: what, who, where, when, why, how, which.</li><li>עם to be: מילת שאלה + <b>is / are</b> + נושא. <b>Where is the bank?</b></li><li>עם פועל רגיל: מילת שאלה + <b>do / does</b> + נושא + פועל רגיל. <b>Where do you live?</b></li><li>How old, how much (לא סופרים), how many (סופרים), how often, how long, how far. What time, what kind of.</li><li>על why עונים עם <b>because</b>.</li></ul>
  <div class="warnbox"><b>טעויות נפוצות:</b> ״Where you live?״ (חסר do). ״What does he likes?״ (בלי s). ״How many money?״ (צריך much). ״Who is your name?״ (צריך What).</div>`,
+u10:`<ul><li>to be בעבר: I / he / she / it <b>was</b>, you / we / they <b>were</b>. שלילה: wasn't / weren't. שאלה: <b>Were you...?</b></li><li>פועל רגיל: מוסיפים <b>ed</b> (worked, liked, studied, stopped). זהה לכל הגופים, בלי s.</li><li>פעלים חריגים לומדים בעל פה: go-went, have-had, do-did, see-saw, eat-ate, buy-bought, come-came, meet-met.</li><li>שלילה: <b>didn't</b> + פועל רגיל. שאלה: <b>Did</b> + נושא + פועל רגיל.</li><li>מילות זמן: yesterday, last night, last week, two days ago.</li></ul>
+ <div class="warnbox"><b>טעויות נפוצות:</b> ״Did you went?״. ״I didn't ate״. ״I goed״. ״You was״. ״Did you be tired?״ (צריך Were you).</div>`,
 u9:`<ul><li><b>have got</b> = יש לי. I / you / we / they <b>have got</b>, he / she / it <b>has got</b>. שלילה: haven't got / hasn't got. שאלה: <b>Have you got...?</b></li><li><b>can</b> + פועל רגיל: אותו דבר לכולם. שלילה: can't. שאלה: <b>Can you...?</b> בקשה: <b>Can I...?</b></li><li><b>want to</b> + פועל: I want to, she <b>wants</b> to. שלילה: don't / doesn't want to. שאלה: <b>Do you want to...?</b></li></ul>
  <div class="warnbox"><b>טעויות נפוצות:</b> ״She cans swim״. ״I can to drive״. ״I want go״. ״I don't have got״ (צריך haven't got). ״She doesn't wants to״.</div>`};
 UNITS.forEach(u=>u.lessons.push({t:'סיכום ושגיאות נפוצות',h:SUM[u.id]}));
@@ -911,7 +1004,7 @@ const app=document.getElementById('app');
 const NAMES={lesson:'הסבר',vocab:'אוצר מילים',vq:'בחינת מילים',practice:'תרגול',hw:'שיעורי בית',test:'מבחן סיום'};
 
 /* answer checking */
-const CON={"i'm":'i am',"you're":'you are',"he's":'he is',"she's":'she is',"it's":'it is',"we're":'we are',"they're":'they are',"isn't":'is not',"aren't":'are not',"don't":'do not',"doesn't":'does not',"what's":'what is',"where's":'where is',"who's":'who is',"there's":'there is',"that's":'that is',"how's":'how is',"i've":'i have',"you've":'you have',"we've":'we have',"they've":'they have',"haven't":'have not',"hasn't":'has not',"can't":'cannot'};
+const CON={"i'm":'i am',"you're":'you are',"he's":'he is',"she's":'she is',"it's":'it is',"we're":'we are',"they're":'they are',"isn't":'is not',"aren't":'are not',"don't":'do not',"doesn't":'does not',"what's":'what is',"where's":'where is',"who's":'who is',"there's":'there is',"that's":'that is',"how's":'how is',"i've":'i have',"you've":'you have',"we've":'we have',"they've":'they have',"haven't":'have not',"didn't":'did not',"wasn't":'was not',"weren't":'were not',"hasn't":'has not',"can't":'cannot'};
 function norm(s,strict){
   s=String(s||'').toLowerCase().replace(/[’‘`´]/g,"'").replace(/[-–]/g,' ').replace(/[.,!?;:"]/g,' ').replace(/\s+/g,' ').trim();
   if(!strict)s=s.split(' ').map(w=>CON[w]||w).join(' ');
