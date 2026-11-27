@@ -147,6 +147,7 @@ const TBL=(h,rows)=>`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join
 const NOTE=t=>`<div class="note"><b>זכור:</b> ${t}</div>`;
 const WARN=t=>`<div class="warnbox"><b>שים לב:</b> ${t}</div>`;
 const L=t=>`<span class="ltr" dir="ltr">${t}</span>`;
+const dirA=s=>/[\u0590-\u05FF]/.test(s)?'rtl':'ltr'; // an answer with Hebrew in it reads right-to-left
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function speak(t){try{const s=window.speechSynthesis;if(!s)return;s.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.85;s.speak(u)}catch(e){}}
 const Q=a=>({p:a[0],c:a[1],w:[a[2],a[3],a[4]],e:a[5]});
@@ -1088,7 +1089,7 @@ function hw(i){
     }else if(it.k==='m'){
       if(!st.o[k])st.o[k]=shuffle([it.c,...it.w]);
       const opts=st.o[k].map((o,j)=>{let c='mopt';if(st.c){c+=o===it.c?' right':(o===v?' wrong':'')}else if(o===v)c+=' picked';
-        return `<button class="${c}" data-hm="${k}:${j}" ${st.c?'disabled':''} dir="auto">${esc(o)}</button>`}).join('');
+        return `<button class="${c}" data-hm="${k}:${j}" ${st.c?'disabled':''} dir="${dirA(o)}">${esc(o)}</button>`}).join('');
       inner=`<div class="q" dir="auto">${esc(it.q)}</div><div class="mrow">${opts}</div>`;
     }else{
       inner=`<div class="q" dir="auto">${esc(it.q)}</div><textarea class="full" data-i="${k}" rows="3" spellcheck="false" aria-label="כתיבה חופשית">${esc(v)}</textarea>${st.c?`<div class="model"><b>דוגמה לתשובה:</b> ${esc(it.m)}</div>`:''}`;
@@ -1129,12 +1130,12 @@ function quiz(){
   const opts=q.opts.map((o,k)=>{
     let cls='opt';
     if(instant&&fb){cls+=o===q.c?' right':(o===pick?' wrong':'')}else if(pick===o)cls+=' picked';
-    return `<button class="${cls}" dir="auto" data-pick="${k}" ${instant&&fb?'disabled':''}>${esc(o)}</button>`}).join('');
+    return `<button class="${cls}" dir="${dirA(o)}" data-pick="${k}" ${instant&&fb?'disabled':''}>${esc(o)}</button>`}).join('');
   frame(i,mode,`<div class="qhead"><span>שאלה ${n+1} מתוך ${qs.length}</span><span>${NAMES[mode]}</span></div>
    <div class="bar"><i style="width:${n/qs.length*100}%"></i></div>
    <div class="qp" dir="auto">${q.speak?spkBtn(q.speak):''}<span>${esc(q.p)}</span></div>
    <div class="opts">${opts}</div>
-   ${instant&&fb?`<div class="fb ${pick===q.c?'ok':'no'}">${pick===q.c?'נכון. ':'לא נכון. התשובה: <b dir="ltr">'+esc(q.c)+'</b>. '}${esc(q.e)}</div>`:''}
+   ${instant&&fb?`<div class="fb ${pick===q.c?'ok':'no'}">${pick===q.c?'נכון. ':'לא נכון. התשובה: <b dir="'+dirA(q.c)+'">'+esc(q.c)+'</b>. '}${esc(q.e)}</div>`:''}
    <div class="btns"><button class="btn" data-next ${pick===undefined?'disabled':''}>${instant&&!fb?'בדוק':(n===qs.length-1?'סיום':'הבא')}</button></div>`);
 }
 function finish(){
@@ -1153,7 +1154,7 @@ function finish(){
   const nextTab=pass&&mode==='vq'?`<button class="btn" data-tab="practice">לתרגול</button>`:'';
   frame(i,mode,`<div class="score ${mode==='practice'?'':pass?'ok':'no'}">${pct}</div><p class="center">${msg}</p>
    <div class="btns">${nextBtn}${nextTab}${(!pass||mode==='practice')?`<button class="btn" data-again>${mode==='practice'?'עוד סיבוב':'נסה שוב'}</button>`:''}</div>
-   ${wrong.length?`<h3>מה לתקן (${wrong.length})</h3>`+wrong.map(x=>`<div class="rev"><div dir="auto"><b>${esc(x.q.p)}</b></div><div class="sub">התשובה שלך: <span dir="auto">${esc(x.a===undefined?'לא ענית':x.a)}</span></div><div class="sub" style="color:var(--green)">נכון: <b dir="auto">${esc(x.q.c)}</b></div><div class="sub">${esc(x.q.e)}</div></div>`).join(''):'<p class="center sub">בלי אף טעות.</p>'}`);
+   ${wrong.length?`<h3>מה לתקן (${wrong.length})</h3>`+wrong.map(x=>`<div class="rev"><div dir="auto"><b>${esc(x.q.p)}</b></div><div class="sub">התשובה שלך: <span dir="${dirA(x.a===undefined?'לא ענית':x.a)}">${esc(x.a===undefined?'לא ענית':x.a)}</span></div><div class="sub" style="color:var(--green)">נכון: <b dir="${dirA(x.q.c)}">${esc(x.q.c)}</b></div><div class="sub">${esc(x.q.e)}</div></div>`).join(''):'<p class="center sub">בלי אף טעות.</p>'}`);
 }
 /* ===== events ===== */
 document.addEventListener('click',ev=>{
@@ -1322,6 +1323,66 @@ function syncOff(){localStorage.removeItem(SKEY);scfg=null;sst={busy:false,again
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')syncFlush();else syncNow()});
 addEventListener('pagehide',syncFlush);
 addEventListener('online',()=>syncNow());
+/* ===== bidi: English inside Hebrew text keeps its own left-to-right order =====
+   After every render, each run of English inside right-to-left text is wrapped in <span dir="ltr" class="bd">.
+   test/bot.js checks every screen and fails on any English left outside such a wrapper. */
+const BD_RUN=/[A-Za-z][A-Za-z0-9\s'’‘,.?!:;\/\-–()"✓✗_…+=&*%]*/g;
+const HEB_RE=/[\u0590-\u05FF]/;
+const BD_ASK=/^(What|Where|When|Why|How|Who|Which|Whose|Is|Are|Am|Do|Does|Did|Can|Could|Have|Has|Was|Were|Will|Would|Should|May)\b/;
+const bdRoot=el=>el.hasAttribute('dir')||/^(INPUT|TEXTAREA|SELECT|BUTTON|BR)$/.test(el.tagName)||el.namespaceURI!=='http://www.w3.org/1999/xhtml'||getComputedStyle(el).display!=='inline';
+function bidiFix(root){
+  const roots=[root,...root.querySelectorAll('*')].filter(el=>el.namespaceURI==='http://www.w3.org/1999/xhtml'&&!/^(INPUT|TEXTAREA|SELECT|BR)$/.test(el.tagName)&&bdRoot(el)&&getComputedStyle(el).direction==='rtl');
+  roots.forEach(r=>{
+    const segs=[];let txt='';
+    (function walk(n){for(const c of n.childNodes){
+      if(c.nodeType===3){segs.push([c,txt.length,c.data.length]);txt+=c.data}
+      else if(c.nodeType===1){if(bdRoot(c))txt+='￼';else walk(c)}
+    }})(r);
+    if(!/[A-Za-z]/.test(txt))return;
+    const seg=p=>segs.find(([,o,l])=>o<=p&&p<o+l);
+    const bare=p=>{const g=seg(p);if(!g)return false;for(let el=g[0].parentNode;el&&el!==r;el=el.parentNode)if(/^(B|STRONG|EM|I)$/.test(el.tagName)&&!HEB_RE.test(el.textContent))return false;return true}; // punctuation of the Hebrew text itself, not inside a bold example
+    const sent=t=>/^[A-Z]/.test(t)&&/\s/.test(t.trim()); // looks like a full English sentence
+    const trimEnd=(s,e)=>{ // keep only what belongs to the English part
+      for(;;){
+        const t=txt.slice(s,e),c=t.slice(-1),o=e;
+        if(/[\s,:;\/\-–(+=&*%]/.test(c))e--;
+        else if(c===')'&&t.split('(').length<t.split(')').length)e--;
+        else if(c==='"'&&t.split('"').length%2===0)e--;
+        else if(c==='.'&&/\.\.$/.test(t)){} // "..." belongs to the English
+        else if(c==='.'||c==='!'){if(bare(e-1)||!sent(t))e--}            // the Hebrew sentence's own period
+        else if(c==='?'){if(bare(e-1)?!BD_ASK.test(t):!/^[A-Z]/.test(t))e--} // "...אחרי Monday?" is a Hebrew question
+        if(e===o||e<=s)return e;
+      }
+    };
+    const ms=[];let m;BD_RUN.lastIndex=0;
+    while((m=BD_RUN.exec(txt))){
+      // split at "label: example" and where a short English ending of a Hebrew sentence meets the next English part
+      const str=m[0],cut=/(:\s+|[.?!]\s+|\)\s*)(?=[A-Za-z])/g,parts=[];let x,from=0;
+      while((x=cut.exec(str))){
+        const head=str.slice(from,x.index+1);
+        const split=x[1][0]===':'||(x[1][0]===')'&&head.split('(').length<head.split(')').length)||('.?!'.includes(x[1][0])&&!sent(head));
+        if(split){parts.push([from,x.index+1]);from=x.index+x[0].length}
+      }
+      parts.push([from,str.length]);
+      for(const [f,t] of parts){
+        let s=m.index+f,e=trimEnd(s,m.index+t);
+        if(e<=s||!/[A-Za-z]/.test(txt.slice(s,e)))continue;
+        const b=txt[s-1];
+        if((b==='"'&&txt[e]==='"')||(b==='('&&txt[e]===')')){s--;e++}
+        ms.push([s,e]);
+      }
+    }
+    for(const [s,e] of ms.reverse()){
+      const a=seg(s),z=segs.find(([,o,l])=>o<e&&e<=o+l);
+      if(!a||!z)continue;
+      const rg=document.createRange();rg.setStart(a[0],s-a[1]);rg.setEnd(z[0],e-z[1]);
+      const sp=document.createElement('span');sp.dir='ltr';sp.className='bd';
+      sp.appendChild(rg.extractContents());rg.insertNode(sp);
+    }
+  });
+}
+const bidiObs=new MutationObserver(()=>{bidiObs.disconnect();try{bidiFix(app)}catch(e){}bidiObs.observe(app,{childList:true,subtree:true})});
+bidiObs.observe(app,{childList:true,subtree:true});
 home();
 syncNow();
 if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
