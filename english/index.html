@@ -165,21 +165,21 @@ const UNITS=[
   {t:'he, she או it?',h:`
    <p>בעברית לכל דבר יש מין (שולחן זכר, כוס נקבה). באנגלית אין כזה:</p>
    <ul><li><b>he</b> רק לגבר או לילד.</li><li><b>she</b> רק לאישה או לילדה.</li><li><b>it</b> לכל חפץ, מקום, רעיון ובדרך כלל חיה.</li><li><b>they</b> לכמה אנשים או כמה דברים, זכרים ונקבות.</li></ul>
-   ${E('Dan is my brother. He is nice.','דן הוא אחי. הוא נחמד.')}
-   ${E('Maya is my friend. She is nice.','מאיה חברה שלי. היא נחמדה.')}
+   ${E('Jack is my brother. He is nice.','ג׳ק הוא אחי. הוא נחמד.')}
+   ${E('Anna is my friend. She is nice.','אנה חברה שלי. היא נחמדה.')}
    ${E('The phone is new. It is black.','הטלפון חדש. הוא שחור.')}
-   ${E('Dan and Maya are friends. They are nice.','דן ומאיה חברים. הם נחמדים.')}
-   ${E('Dan and I are friends. We are nice.','דן ואני חברים. אנחנו נחמדים.')}
+   ${E('Jack and Anna are friends. They are nice.','ג׳ק ואנה חברים. הם נחמדים.')}
+   ${E('Jack and I are friends. We are nice.','ג׳ק ואני חברים. אנחנו נחמדים.')}
   `},
   {t:'שלי, שלך, שלו: מילות שייכות',h:`
    <p>כשרוצים להגיד של מי הדבר, מוסיפים מילת שייכות <b>לפני</b> הדבר.</p>
    ${TBL(['כינוי','מילת שייכות','משמעות'],[['I','my','שלי'],['you','your','שלך / שלכם'],['he','his','שלו'],['she','her','שלה'],['it','its','שלו / שלה (של דבר)'],['we','our','שלנו'],['they','their','שלהם / שלהן']])}
    ${E('This is my phone.','זה הטלפון שלי.')}
-   ${E('Your name is Dan.','השם שלך הוא דן.')}
+   ${E('Your name is Jack.','השם שלך הוא ג׳ק.')}
    ${E('His car is red.','המכונית שלו אדומה.')}
    ${E('Her bag is small.','התיק שלה קטן.')}
    ${E('Our house is big.','הבית שלנו גדול.')}
-   ${E('Their names are Dan and Rina.','השמות שלהם הם דן ורינה.')}
+   ${E('Their names are Jack and Lucy.','השמות שלהם הם ג׳ק ולוסי.')}
    ${WARN('אל תבלבל בין <b>I</b> (אני) ל-<b>my</b> (שלי), ובין <b>we</b> (אנחנו) ל-<b>our</b> (שלנו).')}
   `}],
  vocab:[['I','אני'],['you','אתה / את / אתם'],['he','הוא'],['she','היא'],['it','זה (חפץ / חיה)'],['we','אנחנו'],['they','הם / הן'],['my','שלי'],['your','שלך'],['his','שלו'],['her','שלה'],['our','שלנו'],['their','שלהם'],['name','שם'],['man','גבר'],['woman','אישה'],['boy','ילד'],['girl','ילדה'],['friend','חבר'],['family','משפחה']],
@@ -192,17 +192,17 @@ const UNITS=[
   [`___ is my brother. (אחי)`,`He`,`She`,`It`,`We`,`אח הוא גבר, לכן he.`],
   [`___ is my sister. (אחותי)`,`She`,`He`,`It`,`They`,`אחות היא אישה, לכן she.`],
   [`Tom and I are friends. ___ are friends.`,`We`,`They`,`You`,`He`,`אני ועוד מישהו = we.`],
-  [`Dan and Noa are students. ___ are students.`,`They`,`We`,`He`,`It`,`שני אנשים אחרים = they.`],
+  [`Jack and Kate are students. ___ are students.`,`They`,`We`,`He`,`It`,`שני אנשים אחרים = they.`],
   [`״שלך״ באנגלית:`,`your`,`my`,`his`,`her`,`your = שלך.`],
   [`״שלי״ באנגלית:`,`my`,`your`,`our`,`I`,`my = שלי. I זה אני.`],
-  [`This is ___ phone. (הטלפון של דן)`,`his`,`her`,`their`,`my`,`דן הוא גבר, לכן his.`],
-  [`This is ___ bag. (התיק של שרה)`,`her`,`his`,`their`,`our`,`שרה היא אישה, לכן her.`],
+  [`This is ___ phone. (הטלפון של ג׳ק)`,`his`,`her`,`their`,`my`,`ג׳ק הוא גבר, לכן his.`],
+  [`This is ___ bag. (התיק של קייט)`,`her`,`his`,`their`,`our`,`קייט היא אישה, לכן her.`],
   [`״שלנו״ באנגלית:`,`our`,`we`,`your`,`their`,`our = שלנו. we זה אנחנו.`],
-  [`They are my parents. ___ names are Dan and Rina.`,`Their`,`His`,`Her`,`Our`,`של ההורים (הם) = their.`],
+  [`They are my parents. ___ names are Jack and Lucy.`,`Their`,`His`,`Her`,`Our`,`של ההורים (הם) = their.`],
   [`We love ___ house. (הבית שלנו)`,`our`,`we`,`their`,`his`,`אחרי we בא our.`],
   [`מה ההבדל בין he ל-she?`,`he לגבר, she לאישה`,`he לאישה, she לגבר`,`אין הבדל`,`he לרבים, she ליחיד`,`he = הוא, she = היא.`],
   [`איזה כינוי מתאים גם ל״אתה״ וגם ל״אתם״?`,`you`,`he`,`they`,`we`,`you משמש ליחיד וגם לרבים.`],
-  [`Maya is my friend. ___ is nice.`,`She`,`He`,`They`,`It`,`מאיה היא אישה, לכן she.`],
+  [`Anna is my friend. ___ is nice.`,`She`,`He`,`They`,`It`,`אנה היא אישה, לכן she.`],
   [`The car is new. ___ is red.`,`It`,`He`,`She`,`We`,`מכונית היא חפץ, לכן it.`]
  ]},
 
@@ -223,7 +223,7 @@ const UNITS=[
    ${E('He\'s at work.','הוא בעבודה.')}
    ${E('They\'re from Israel.','הם מישראל.')}
    ${E('We\'re ready.','אנחנו מוכנים.')}
-   ${NOTE('גם שמות אפשר לקצר: <b>Dan\'s</b> at home = דן בבית.')}
+   ${NOTE('גם שמות אפשר לקצר: <b>Jack\'s</b> at home = ג׳ק בבית.')}
   `},
   {t:'משפטים נפוצים עם to be',h:`
    <p>הנה המשפטים שתשתמש בהם כל יום. שמע כל אחד וחזור עליו בקול.</p>
@@ -249,7 +249,7 @@ const UNITS=[
   [`It ___ a big house.`,`is`,`are`,`am`,`be`,`עם it תמיד is.`],
   [`The dog ___ hungry.`,`is`,`are`,`am`,`be`,`הכלב = it, לכן is.`],
   [`My parents ___ old.`,`are`,`is`,`am`,`be`,`ההורים שלי = they, לכן are.`],
-  [`Dan and I ___ ready.`,`are`,`is`,`am`,`be`,`דן ואני = we, לכן are.`],
+  [`Jack and I ___ ready.`,`are`,`is`,`am`,`be`,`ג׳ק ואני = we, לכן are.`],
   [`הקיצור של I am:`,`I'm`,`I's`,`I'are`,`Iam`,`I am = I'm.`],
   [`הקיצור של she is:`,`she's`,`she're`,`she'am`,`sh'is`,`she is = she's.`],
   [`הקיצור של they are:`,`they're`,`they's`,`they'm`,`the're`,`they are = they're.`],
@@ -759,12 +759,12 @@ const W=(q,m)=>({k:'w',q,m});
 const HW={
 u1:[
  {t:'כינויי גוף',d:`השלם את הכינוי המתאים: I, you, he, she, it, we, they.`,i:[
-  F(`Dan is my brother. ___ is a student.`,`He`),
-  F(`Maya is my sister. ___ is a teacher.`,`She`),
+  F(`Jack is my brother. ___ is a student.`,`He`),
+  F(`Anna is my sister. ___ is a teacher.`,`She`),
   F(`The book is new. ___ is blue.`,`It`),
-  F(`Dan and Maya are friends. ___ are happy.`,`They`),
+  F(`Jack and Anna are friends. ___ are happy.`,`They`),
   F(`Tom and I are at home. ___ are tired.`,`We`),
-  F(`Rina and Noa are sisters. ___ are nice.`,`They`),
+  F(`Lucy and Kate are sisters. ___ are nice.`,`They`),
   F(`My dog is small. ___ is cute.`,`It`),
   F(`My father is a doctor. ___ is tall.`,`He`),
   F(`You and I are friends. ___ are friends.`,`We`),
@@ -773,34 +773,34 @@ u1:[
   F(`כתוב באנגלית: זה (חפץ)`,`it`)]},
  {t:'מילות שייכות',d:`השלם: my, your, his, her, its, our, their.`,i:[
   F(`This is ___ phone. (הטלפון שלי)`,`my`),
-  F(`Dan has a car. ___ car is red.`,`His`),
-  F(`Maya has a bag. ___ bag is black.`,`Her`),
+  F(`Jack has a car. ___ car is red.`,`His`),
+  F(`Anna has a bag. ___ bag is black.`,`Her`),
   F(`You have a house. ___ house is big.`,`Your`),
   F(`We have a dog. ___ dog is small.`,`Our`),
   F(`They have a teacher. ___ teacher is nice.`,`Their`),
   F(`The cat is hungry. ___ food is here.`,`Its`),
-  M(`Dan and Rina are my parents. ___ house is in Haifa.`,`Their`,`His`,`Her`,`Our`),
+  M(`Jack and Lucy are my parents. ___ house is in Haifa.`,`Their`,`His`,`Her`,`Our`),
   M(`I love ___ family. (המשפחה שלי)`,`my`,`I`,`your`,`his`),
   F(`כתוב באנגלית: שלך`,`your`),
   F(`כתוב באנגלית: שלהם`,`their`),
   F(`כתוב באנגלית: שלנו`,`our`)]},
  {t:'ערבוב ויישום',d:`בחר את התשובה הנכונה, ובסוף כתוב בעצמך.`,i:[
-  M(`איזה כינוי מחליף: Tom and Dan?`,`They`,`We`,`He`,`It`),
+  M(`איזה כינוי מחליף: Tom and Jack?`,`They`,`We`,`He`,`It`),
   M(`איזה כינוי מחליף: my mother?`,`She`,`He`,`It`,`They`),
   M(`איזה כינוי מחליף: the table?`,`It`,`He`,`She`,`They`),
   M(`איזה כינוי מחליף: you and me?`,`We`,`You`,`They`,`He`),
-  M(`איזה משפט נכון?`,`Her name is Rina.`,`She name is Rina.`,`Hers name is Rina.`,`Hers is name Rina.`),
+  M(`איזה משפט נכון?`,`Her name is Lucy.`,`She name is Lucy.`,`Hers name is Lucy.`,`Hers is name Lucy.`),
   M(`איזה משפט נכון?`,`Our friends are nice.`,`We friends are nice.`,`Us friends are nice.`,`Ours friends are nice.`),
   F(`My brother has a phone. ___ phone is new.`,`His`),
   F(`My sisters have a house. ___ house is big.`,`Their`),
-  F(`My friend Maya has a dog. ___ dog is big.`,`Her`),
+  F(`My friend Anna has a dog. ___ dog is big.`,`Her`),
   W(`כתוב 3 אנשים מהמשפחה או מהחברים שלך באנגלית (למשל: my mother, my friend).`,`my mother, my father, my brother`)]}
 ],
 u2:[
  {t:'am / is / are',d:`כתוב את הצורה הנכונה של to be: am, is או are.`,i:[
   F(`I ___ a student.`,`am`),F(`She ___ my friend.`,`is`),F(`We ___ at home.`,`are`),F(`They ___ tired.`,`are`),
   F(`He ___ a teacher.`,`is`),F(`The book ___ on the table.`,`is`),F(`You ___ very nice.`,`are`),F(`My parents ___ at work.`,`are`),
-  F(`Dan and I ___ friends.`,`are`),F(`It ___ a big city.`,`is`),F(`The children ___ happy.`,`are`),F(`I ___ from Israel.`,`am`)]},
+  F(`Jack and I ___ friends.`,`are`),F(`It ___ a big city.`,`is`),F(`The children ___ happy.`,`are`),F(`I ___ from Israel.`,`am`)]},
  {t:'קיצורים ותרגום',d:`בחלק הראשון כתוב את הצורה המקוצרת (עם גרש). בחלק השני תרגם לאנגלית.`,i:[
   S(`I am →`,`I'm`),S(`She is →`,`She's`),S(`They are →`,`They're`),S(`We are →`,`We're`),S(`He is →`,`He's`),S(`You are →`,`You're`),S(`It is →`,`It's`),
   F(`אני עייף`,`I am tired`),F(`הוא בבית`,`He is at home`,`He is home`),F(`אנחנו חברים`,`We are friends`),F(`הם מוכנים`,`They are ready`),F(`אני רעב`,`I am hungry`),F(`היא שמחה`,`She is happy`)]},
@@ -825,7 +825,7 @@ u3:[
   F(`מי הוא?`,`Who is he`),F(`מה זה?`,`What is this`,`What is it`,`What is that`),F(`למה אתה עייף?`,`Why are you tired`),
   M(`מישהו אומר Thank you. מה עונים?`,`You're welcome.`,`I'm welcome.`,`Please.`,`Sorry.`),
   M(`דרכת למישהו על הרגל. מה אומרים?`,`Sorry!`,`Thank you!`,`Welcome!`,`Hello!`),
-  W(`כתוב שיחת היכרות קצרה בין שני אנשים: שלום, שם, נעים להכיר, מאיפה אתה.`,`Hello! My name is Tom. - Hi, I'm Dan. Nice to meet you. - Where are you from? - I'm from Israel.`)]}
+  W(`כתוב שיחת היכרות קצרה בין שני אנשים: שלום, שם, נעים להכיר, מאיפה אתה.`,`Hello! My name is Tom. - Hi, I'm Jack. Nice to meet you. - Where are you from? - I'm from Israel.`)]}
 ],
 u4:[
  {t:'this / that / these / those',d:`בחר ופעל לפי הסוגריים: קרוב או רחוק, אחד או כמה.`,i:[
@@ -863,7 +863,7 @@ u6:[
   F(`I (work) ___ in Jerusalem.`,`work`),F(`He (work) ___ in Haifa.`,`works`),F(`She (live) ___ in Jerusalem.`,`lives`),F(`They (play) ___ basketball.`,`play`),
   F(`My brother (watch) ___ TV every night.`,`watches`),F(`We (eat) ___ lunch at one.`,`eat`),F(`She (study) ___ English.`,`studies`),
   F(`He (go) ___ to the gym.`,`goes`),F(`My mother (have) ___ a car.`,`has`),F(`You (speak) ___ English very well.`,`speak`),
-  F(`The bus (stop) ___ here.`,`stops`),F(`Dan (drink) ___ coffee.`,`drinks`)]},
+  F(`The bus (stop) ___ here.`,`stops`),F(`Jack (drink) ___ coffee.`,`drinks`)]},
  {t:'תרגום משפטים',d:`תרגם לאנגלית. כתוב משפט שלם.`,i:[
   F(`אני אוהב קפה`,`I like coffee`),F(`היא עובדת בבית חולים`,`She works at a hospital`,`She works in a hospital`),
   F(`אנחנו גרים בירושלים`,`We live in Jerusalem`),F(`הם משחקים כדורסל`,`They play basketball`),
@@ -893,7 +893,7 @@ u7:[
   F(`always / I / coffee / drink`,`I always drink coffee`),F(`is / never / she / late`,`She is never late`),F(`sometimes / we / play / football`,`We sometimes play football`,`Sometimes we play football`),
   F(`אני אף פעם לא אוכל בשר`,`I never eat meat`),F(`היא תמיד מאחרת`,`She is always late`)]},
  {t:'דף חזרה: יחידות 1-7',d:`שאלות מכל מה שלמדת. זה הדף שמכין למבחן.`,i:[
-  F(`Dan and I are friends. ___ are happy.`,`We`),F(`My sister is a nurse. ___ works at a hospital.`,`She`),F(`This ___ my phone.`,`is`),F(`There ___ two chairs here.`,`are`),
+  F(`Jack and I are friends. ___ are happy.`,`We`),F(`My sister is a nurse. ___ works at a hospital.`,`She`),F(`This ___ my phone.`,`is`),F(`There ___ two chairs here.`,`are`),
   F(`He (work) ___ in Haifa.`,`works`),F(`He ___ tea. (לא אוהב)`,`does not like`),F(`What time ___ it?`,`is`),F(`___ she live here?`,`Does`),
   F(`אנחנו לא עייפים`,`We are not tired`),F(`היא לא גרה בחיפה`,`She does not live in Haifa`),
   W(`כתוב פסקה קצרה (5 משפטים) על עצמך: שם, מאיפה אתה, איפה אתה עובד, מה אתה אוהב ומה אתה אף פעם לא עושה.`,`My name is Tom. I am from Israel. I work in a big company. I like basketball. I never drink tea.`)]}
@@ -903,7 +903,7 @@ u8:[
   F(`___ is your name? My name is Tom.`,`What`),F(`___ do you live? In Jerusalem.`,`Where`),F(`___ is the meeting? On Monday.`,`When`),
   F(`___ are you hungry? Because I don't eat breakfast.`,`Why`),F(`___ is that woman? She is my sister.`,`Who`),F(`___ are you? I'm fine, thanks.`,`How`),
   F(`___ bag do you want, the black one or the red one?`,`Which`),F(`___ time is it? It's five o'clock.`,`What`),F(`___ are you from? I'm from Israel.`,`Where`),
-  F(`___ is your birthday? In June.`,`When`),F(`___ is your teacher? Dan is my teacher.`,`Who`),F(`___ do you study English? Because I like it.`,`Why`)]},
+  F(`___ is your birthday? In June.`,`When`),F(`___ is your teacher? Jack is my teacher.`,`Who`),F(`___ do you study English? Because I like it.`,`Why`)]},
  {t:'שאלות של שתי מילים',d:`השלם מילה אחת: old, much, many, often, long, far, time, kind.`,i:[
   F(`How ___ are you? I'm 30.`,`old`),F(`How ___ is it? 20 shekels.`,`much`),F(`How ___ children do they have? Two.`,`many`),
   F(`How ___ do you eat pizza? Sometimes.`,`often`),F(`How ___ is the film? Two hours.`,`long`),F(`How ___ is the beach? Five kilometers.`,`far`),
