@@ -126,6 +126,8 @@ textarea.full{min-height:110px;resize:vertical;line-height:2;background:repeatin
 .chip.todo{border-color:var(--rule);color:var(--muted);font-weight:500}
 .hero{display:flex;flex-direction:column;gap:6px}
 .hero h1{font-size:clamp(32px,6vw,52px);margin:0;color:var(--pen);line-height:1.15}
+.sync{margin-top:22px}.sync .btns{margin-top:10px}.sync .ok{color:var(--green);font-weight:700}.sync .err{color:var(--red);font-weight:700}
+.steps li{margin-bottom:8px}input.tok{direction:ltr;text-align:left;font:inherit;width:100%;max-width:520px;padding:8px 10px;border:1.5px solid var(--rule-strong);border-radius:4px}
 .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;padding:8px;align-self:flex-start}
 @media (max-width:640px){.tab{font-size:14px;padding:8px 6px}.tn{display:none}.sheet{padding-top:20px}.toc .chips{display:none}}
 @media print{.top,.tabs,.btns,.pager{display:none}}
@@ -899,7 +901,8 @@ UNITS.forEach(u=>u.lessons.push({t:'סיכום ושגיאות נפוצות',h:SU
 const KEY='eng_progress_v1';
 let prog={};
 try{prog=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){prog={}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(prog))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(prog))}catch(e){}}
+function save(){saveLocal();if(typeof syncSoon==='function')syncSoon()}
 const P=id=>{const p=prog[id]||(prog[id]={vq:0,t:0,pr:0});if(!p.hw)p.hw={};return p};
 const unlocked=i=>i===0||(prog[UNITS[i-1].id]&&prog[UNITS[i-1].id].t>=100);
 const hwDone=u=>{const p=P(u.id);return u.hw.every((_,k)=>p.hw[k]&&p.hw[k].c)};
@@ -940,6 +943,7 @@ function home(){
    <h2>תוכן עניינים</h2><div class="toc">${rows}</div>
    <p class="sub">הושלמו ${done} מתוך ${UNITS.length} יחידות.</p>
    <h3>בדרך</h3><ul class="sub">${SOON.map(s=>`<li>${s}</li>`).join('')}</ul>
+   ${syncBox()}
    <button class="linkbtn" data-reset>${resetArm?'לחץ שוב כדי למחוק את כל ההתקדמות והתשובות':'איפוס התקדמות'}</button></main></div>`;
   window.scrollTo(0,0);
 }
@@ -1063,9 +1067,13 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button');if(!t)return;
   const d=t.dataset;
   if(d.s){speak(d.s);return}
-  if(t.hasAttribute('data-home')){resetArm=false;home();return}
+  if(t.hasAttribute('data-home')){resetArm=false;syncOffArm=false;home();return}
   if(d.unit!==undefined){openTab(+d.unit,'lesson');return}
-  if(t.hasAttribute('data-reset')){if(resetArm){prog={};save();resetArm=false}else resetArm=true;home();return}
+  if(t.hasAttribute('data-reset')){if(resetArm){prog={_r:Date.now()};save();resetArm=false}else resetArm=true;home();return}
+  if(t.hasAttribute('data-syncsetup')){syncSetup();return}
+  if(t.hasAttribute('data-syncgo')){syncConnect();return}
+  if(t.hasAttribute('data-syncnow')){syncNow(true);return}
+  if(t.hasAttribute('data-syncoff')){if(syncOffArm){syncOff()}else{syncOffArm=true;home()}return}
   if(d.tab){openTab(view.i,d.tab);return}
   if(d.start){startRun(view.i,d.start);return}
   if(d.lp!==undefined){view.n=+d.lp;lesson(view.i);return}
@@ -1106,7 +1114,123 @@ document.addEventListener('keydown',ev=>{
     if(ev.key==='ArrowLeft'&&view.n<u.lessons.length-1){view.n++;lesson(view.i)}
     if(ev.key==='ArrowRight'&&view.n>0){view.n--;lesson(view.i)}}
 });
+/* ===== sync between devices (private GitHub Gist; the key stays on this device only) ===== */
+const SKEY='eng_sync_v1',GFILE='english-progress.json',API='https://api.github.com';
+let scfg=null;try{scfg=JSON.parse(localStorage.getItem(SKEY)||'null')}catch(e){}
+let sst={busy:false,again:false,at:0,err:''},syncTimer=null,syncOffArm=false;
+const stable=o=>Array.isArray(o)?'['+o.map(stable).join(',')+']':(o&&typeof o==='object')?'{'+Object.keys(o).sort().map(k=>JSON.stringify(k)+':'+stable(o[k])).join(',')+'}':JSON.stringify(o);
+const clone=o=>o===undefined?undefined:JSON.parse(JSON.stringify(o));
+const filled=h=>(h.v||[]).filter(x=>String(x||'').trim()).length;
+function betterHw(x,y){ // x = this device: kept unless y is clearly better
+  if(!x)return clone(y);if(!y)return clone(x);
+  if(y.c&&!x.c)return clone(y);if(x.c&&!y.c)return clone(x);
+  if(x.c&&y.c)return clone((y.s||0)>(x.s||0)?y:x);
+  return clone(filled(y)>filled(x)?y:x);
+}
+function mergeUnit(x,y){
+  if(!x)return clone(y);if(!y)return clone(x);
+  const o={};
+  new Set([...Object.keys(x),...Object.keys(y)]).forEach(k=>{
+    if(k==='hw'){const h={},a=x.hw||{},b=y.hw||{};new Set([...Object.keys(a),...Object.keys(b)]).forEach(n=>h[n]=betterHw(a[n],b[n]));o.hw=h}
+    else if(typeof x[k]==='number'&&typeof y[k]==='number')o[k]=Math.max(x[k],y[k]);
+    else o[k]=clone(x[k]||y[k]);
+  });
+  return o;
+}
+function mergeProg(a,b){ // highest score wins; a newer reset wins over everything before it
+  a=a||{};b=b||{};const ra=a._r||0,rb=b._r||0;
+  if(ra!==rb)return clone(ra>rb?a:b);
+  const o={};if(ra)o._r=ra;
+  new Set([...Object.keys(a),...Object.keys(b)]).forEach(k=>{if(k!=='_r')o[k]=mergeUnit(a[k],b[k])});
+  return o;
+}
+async function gh(path,opt){
+  opt=opt||{};
+  const r=await fetch(API+path,{method:opt.method||'GET',cache:'no-store',keepalive:!!opt.keep,
+    headers:{'Authorization':'Bearer '+scfg.token,'Accept':'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})},
+    body:opt.body?JSON.stringify(opt.body):undefined});
+  if(r.status===401||r.status===403)throw new Error('key');
+  if(r.status===404)throw new Error('gone');
+  if(!r.ok)throw new Error('http');
+  return r.status===204?null:r.json();
+}
+async function pull(){
+  const g=await gh('/gists/'+scfg.gist),f=g.files&&g.files[GFILE];
+  if(!f)return {};
+  let txt=f.content;
+  if(f.truncated){const r=await fetch(f.raw_url,{cache:'no-store'});txt=await r.text()}
+  try{return JSON.parse(txt||'{}')||{}}catch(e){return {}}
+}
+const push=(data,keep)=>gh('/gists/'+scfg.gist,{method:'PATCH',keep,body:{files:{[GFILE]:{content:JSON.stringify(data)}}}});
+const syncMsg=e=>({key:'המפתח לא תקין או שפג תוקפו. צריך לחבר מחדש.',gone:'קובץ הסנכרון לא נמצא ב-GitHub. צריך לחבר מחדש.'}[e.message]||'אין חיבור כרגע. ההתקדמות שמורה במכשיר, והסנכרון ינסה שוב.');
+async function syncNow(manual){
+  if(!scfg)return;
+  clearTimeout(syncTimer);syncTimer=null;
+  if(sst.busy){sst.again=true;return}
+  sst.busy=true;if(manual&&view.name==='home')home();
+  try{
+    const remote=await pull(),merged=mergeProg(prog,remote),changed=stable(merged)!==stable(prog);
+    prog=merged;saveLocal();
+    if(stable(merged)!==stable(remote))await push(merged);
+    sst.at=Date.now();sst.err='';
+    if(changed&&view.name==='home')home();
+  }catch(e){sst.err=syncMsg(e)}
+  sst.busy=false;
+  if(view.name==='home')home();
+  if(sst.again){sst.again=false;syncNow()}
+}
+function syncSoon(){if(scfg){clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,2500)}}
+function syncFlush(){ // leaving the app: send what is waiting right away
+  if(!scfg||!syncTimer)return;clearTimeout(syncTimer);syncTimer=null;
+  push(prog,JSON.stringify(prog).length<60000).catch(()=>{});
+}
+function syncBox(){
+  if(!scfg)return `<div class="note sync"><b>סנכרון בין המחשב לטלפון:</b> כרגע ההתקדמות נשמרת רק במכשיר הזה. אפשר לחבר סנכרון, ואז המחשב והטלפון יראו תמיד את אותה התקדמות.<div class="btns"><button class="btn ghost" data-syncsetup>חיבור סנכרון</button></div></div>`;
+  const t=sst.at?new Date(sst.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):'';
+  const line=sst.busy?'מסנכרן...':sst.err?`<span class="err">${sst.err}</span>`:sst.at?`<span class="ok">&#10003; מסונכרן</span> (עדכון אחרון <span dir="ltr">${t}</span>)`:'הסנכרון מחובר.';
+  return `<div class="note sync"><b>סנכרון בין המחשב לטלפון:</b> ${line}<div class="btns"><button class="btn ghost" data-syncnow>סנכרן עכשיו</button>${sst.err&&/מחדש/.test(sst.err)?'<button class="btn ghost" data-syncsetup>חיבור מחדש</button>':''}</div>
+   <button class="linkbtn" data-syncoff>${syncOffArm?'לחץ שוב כדי לנתק את הסנכרון במכשיר הזה (ההתקדמות נשארת)':'ניתוק הסנכרון במכשיר הזה'}</button></div>`;
+}
+function syncSetup(msg){
+  view={name:'sync'};syncOffArm=false;
+  app.innerHTML=`${topbar()}<div class="wrap"><main class="sheet" style="border-top:1.5px solid var(--rule);margin-top:14px">
+   <h1>חיבור סנכרון</h1>
+   <p class="lead">ההתקדמות תישמר בקובץ פרטי קטן בחשבון ה-GitHub שלך, וכל מכשיר שמחובר יראה אותה. עושים את זה פעם אחת בכל מכשיר (במחשב ובטלפון).</p>
+   <ol class="steps">
+    <li>לוחצים על <a href="https://github.com/settings/tokens/new?scopes=gist&description=English%20workbook%20sync" target="_blank" rel="noopener">יצירת מפתח ב-GitHub</a> (נפתח בחלון חדש). אם צריך, נכנסים לחשבון.</li>
+    <li>בעמוד שנפתח, ליד <span dir="ltr">Expiration</span> בוחרים <span dir="ltr">No expiration</span>. האפשרות <span dir="ltr">gist</span> כבר מסומנת, ולא מסמנים שום דבר אחר.</li>
+    <li>לוחצים למטה על <span dir="ltr">Generate token</span>, מעתיקים את המפתח (מתחיל ב-<span dir="ltr">ghp_</span>) ומדביקים כאן:</li>
+   </ol>
+   <p><input class="tok" id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_..." aria-label="מפתח GitHub"></p>
+   ${msg?`<div class="warnbox">${msg}</div>`:''}
+   <div class="btns"><button class="btn" data-syncgo>חבר</button><button class="btn ghost" data-home>ביטול</button></div>
+   <p class="sub">המפתח נשמר רק במכשיר הזה, ונותן גישה רק לקבצי <span dir="ltr">Gist</span>, לא לשאר החשבון. בטלפון אפשר להדביק את אותו מפתח או ליצור מפתח נוסף באותה דרך.</p>
+  </main></div>`;
+  window.scrollTo(0,0);
+}
+async function syncConnect(){
+  const el=document.getElementById('tok'),token=(el&&el.value||'').trim();
+  if(!token){syncSetup('צריך להדביק את המפתח.');return}
+  const btn=app.querySelector('[data-syncgo]');if(btn){btn.disabled=true;btn.textContent='מתחבר...'}
+  scfg={token};
+  try{
+    let id=null;
+    for(let page=1;page<=10&&!id;page++){
+      const list=await gh('/gists?per_page=100&page='+page);
+      const g=list.find(x=>x.files&&x.files[GFILE]);if(g)id=g.id;
+      if(list.length<100)break;
+    }
+    if(!id){const g=await gh('/gists',{method:'POST',body:{description:'English workbook progress',public:false,files:{[GFILE]:{content:JSON.stringify(prog)}}}});id=g.id}
+    scfg.gist=id;localStorage.setItem(SKEY,JSON.stringify(scfg));
+    sst.err='';home();syncNow(true);
+  }catch(e){scfg=null;syncSetup(e.message==='key'?'המפתח לא תקין. בדוק שהעתקת את כולו ושסימנת gist.':'אין חיבור לאינטרנט. נסה שוב.')}
+}
+function syncOff(){localStorage.removeItem(SKEY);scfg=null;sst={busy:false,again:false,at:0,err:''};syncOffArm=false;home()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')syncFlush();else syncNow()});
+addEventListener('pagehide',syncFlush);
+addEventListener('online',()=>syncNow());
 home();
+syncNow();
 if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 </script>
 
