@@ -731,6 +731,36 @@ $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('addBtn').onclick = () => openEditor({});
 $('d').onclick = (e) => { const b = e.target.closest('button.ev'); if (b) openEditor({ id: Number(b.dataset.id) }); };
+
+// ---------- לחיצה ארוכה על אירוע ברשימה: תפריט עריכה / מחיקה / ביטול ----------
+async function evMenu(id) {
+  let ev; try { ev = await cal.getEvent(id); } catch (e) { return; }
+  const m = document.createElement('div'); m.className = 'evmenu';
+  m.innerHTML = `<div class="bk"></div><div class="card"><div class="mt">${esc(ev.title || '(ללא כותרת)')}</div><button data-a="edit">עריכה</button><button data-a="del" class="dng">מחיקה</button><button data-a="x">ביטול</button></div>`;
+  document.body.appendChild(m);
+  m.onclick = async (e) => {
+    const b = e.target.closest('button'), a = b ? b.dataset.a : 'x';
+    if (!b && !e.target.classList.contains('bk')) return;
+    if (a === 'x') { m.remove(); return; }
+    if (a === 'edit') { m.remove(); openEditor({ id }); return; }
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ev.rrule ? 'בטוח? תימחק כל הסדרה' : 'בטוח? לחץ שוב למחיקה'; return; }
+    m.remove();
+    try { await cal.remove(id); } catch (err) { toast('המחיקה נכשלה'); return; }
+    toast('נמחק'); await render();
+  };
+}
+(function longPress() {
+  let tm = null, sx = 0, sy = 0, until = 0;
+  document.addEventListener('touchstart', (e) => {
+    const b = e.target.closest && e.target.closest('button.ev'); if (!b || e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; clearTimeout(tm);
+    tm = setTimeout(() => { tm = null; until = Date.now() + 800; navigator.vibrate && navigator.vibrate(15); evMenu(Number(b.dataset.id)); }, 500);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => { if (tm && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) { clearTimeout(tm); tm = null; } }, { passive: true });
+  ['touchend', 'touchcancel'].forEach((t) => document.addEventListener(t, () => { clearTimeout(tm); tm = null; }, { passive: true }));
+  document.addEventListener('click', (e) => { if (Date.now() < until && e.target.closest('button.ev')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('button.ev')) e.preventDefault(); });
+})();
 $('title').onclick = () => { // בחירת תצוגה מהירה
   sheet().innerHTML = `<div class="sh-top"><button class="btn-x" id="shX">סגירה</button><h2>תצוגה</h2><span style="width:70px"></span></div><div class="sh-body">${[['year', 'שנה'], ['month', 'חודש'], ['week', 'שבוע'], ['day', 'יום']].map(([v, t]) => `<button class="row" data-v="${v}" style="width:100%;font-size:18px;font-weight:${st.view === v ? 800 : 500}">${t}${st.view === v ? ' ✓' : ''}</button>`).join('')}</div>`;
   showSheet(); $('shX').onclick = closeSheet;
