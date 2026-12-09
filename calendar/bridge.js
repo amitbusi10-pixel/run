@@ -1,0 +1,88 @@
+﻿// גשר ללוח השנה של הטלפון. באפליקציה: התוסף הנייטיב CalBridge. בדפדפן (לבדיקות בלבד): נתוני דוגמה ב-localStorage.
+const CAP = window.Capacitor;
+export const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+const plugin = NATIVE ? (CAP.registerPlugin ? CAP.registerPlugin('CalBridge') : (CAP.Plugins || {}).CalBridge) : null;
+
+export const toHex = (n) => '#' + ((n >>> 0) & 0xffffff).toString(16).padStart(6, '0');
+export const fromHex = (h) => (0xff000000 | parseInt(h.slice(1), 16)) >> 0;
+
+// ---------- נתוני דוגמה לדפדפן ----------
+const DEMO_KEY = 'luach-demo';
+function demoLoad() {
+  try { const j = JSON.parse(localStorage.getItem(DEMO_KEY)); if (j) return j; } catch (e) { /* ignore */ }
+  const d = new Date(); const y = d.getFullYear(), m = d.getMonth();
+  const t = (dd, h, mi) => new Date(y, m, dd, h, mi).getTime();
+  const ev = [
+    { id: 1, title: 'אימון ריצה', begin: t(1, 18, 30), end: t(1, 19, 30), allDay: false, color: -3697632, calendarId: 1, rrule: 'FREQ=WEEKLY', alerts: [60] },
+    { id: 2, title: 'רופא שיניים', begin: t(10, 9, 0), end: t(10, 9, 45), allDay: false, color: -13793611, calendarId: 1, rrule: '', alerts: [60] },
+    { id: 3, title: 'פגישה עם דנה', begin: t(9, 11, 0), end: t(9, 12, 0), allDay: false, color: -13793611, calendarId: 1, rrule: '', alerts: [30] },
+    { id: 4, title: 'לקנות מתנה', begin: Date.UTC(y, m, 9), end: Date.UTC(y, m, 10), allDay: true, color: -7511089, calendarId: 1, rrule: '', alerts: [] },
+    { id: 5, title: 'יום הולדת לאבא', begin: Date.UTC(y, m, 17), end: Date.UTC(y, m, 18), allDay: true, color: -7511089, calendarId: 1, rrule: 'FREQ=YEARLY', alerts: [] },
+    { id: 6, title: 'חופשה', begin: Date.UTC(y, m, 24), end: Date.UTC(y, m, 28), allDay: true, color: -12413284, calendarId: 1, rrule: '', alerts: [] },
+  ];
+  return { next: 100, events: ev };
+}
+const demo = { db: null };
+function demoSave() { localStorage.setItem(DEMO_KEY, JSON.stringify(demo.db)); }
+function demoInstances(start, end) {
+  const out = [];
+  for (const e of demo.db.events) {
+    const len = e.end - e.begin;
+    if (!e.rrule) { if (e.end > start && e.begin < end) out.push({ ...e }); continue; }
+    const freq = /FREQ=(\w+)/.exec(e.rrule)[1];
+    const b = new Date(e.begin);
+    for (let i = 0; i < 800; i++) {
+      const n = new Date(b.getTime());
+      if (freq === 'DAILY') n.setUTCDate(n.getUTCDate() + i);
+      else if (freq === 'WEEKLY') n.setUTCDate(n.getUTCDate() + 7 * i);
+      else if (freq === 'MONTHLY') n.setUTCMonth(n.getUTCMonth() + i);
+      else n.setUTCFullYear(n.getUTCFullYear() + i);
+      const s = n.getTime();
+      if (s >= end) break;
+      if (s + len > start) out.push({ ...e, begin: s, end: s + len });
+    }
+  }
+  return out;
+}
+
+export async function init() {
+  if (NATIVE) { const r = await plugin.ensurePermission(); return r.granted; }
+  demo.db = demoLoad();
+  return true;
+}
+export async function calendars() {
+  if (NATIVE) return (await plugin.listCalendars()).calendars.map((c) => ({ ...c, color: toHex(c.color) }));
+  return [{ id: 1, name: 'היומן שלי', account: 'דוגמה', color: '#2f86b5', writable: true, primary: true, visible: true }];
+}
+export async function events(start, end) {
+  if (NATIVE) return (await plugin.listEvents({ start, end })).events.map((e) => ({ ...e, color: toHex(e.color) }));
+  return demoInstances(start, end).map((e) => ({ ...e, color: toHex(e.color) }));
+}
+export async function getEvent(id) {
+  if (NATIVE) {
+    const e = await plugin.getEvent({ id });
+    const allDay = e.allDay;
+    let end = e.dtend;
+    if (!end && e.duration) { // P1D / PT3600S
+      const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(e.duration) || [];
+      end = e.dtstart + ((+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0)) * 1000;
+    }
+    return { id: e.id, title: e.title || '', begin: e.dtstart, end: end || e.dtstart + (allDay ? 86400000 : 3600000), allDay, color: toHex(e.color), ownColor: e.ownColor, calendarId: e.calendarId, location: e.location || '', notes: e.notes || '', rrule: e.rrule || '', alerts: e.alerts || [] };
+  }
+  const e = demo.db.events.find((x) => x.id === id);
+  return { ...e, color: toHex(e.color), location: e.location || '', notes: e.notes || '' };
+}
+export async function save(ev) { // ev: { id?, calendarId, title, start, end, allDay, location, notes, rrule, color(hex), alerts[] }
+  const p = { ...ev, color: ev.color ? fromHex(ev.color) : undefined };
+  if (NATIVE) return ev.id ? plugin.updateEvent(p) : plugin.createEvent(p);
+  const row = { id: ev.id || demo.db.next++, title: ev.title, begin: ev.start, end: ev.end, allDay: ev.allDay, color: p.color, calendarId: ev.calendarId, rrule: ev.rrule || '', alerts: ev.alerts || [], location: ev.location, notes: ev.notes };
+  const i = demo.db.events.findIndex((x) => x.id === row.id);
+  if (i >= 0) demo.db.events[i] = row; else demo.db.events.push(row);
+  demoSave();
+}
+export async function remove(id) {
+  if (NATIVE) return plugin.deleteEvent({ id });
+  demo.db.events = demo.db.events.filter((x) => x.id !== id);
+  demoSave();
+}
+
