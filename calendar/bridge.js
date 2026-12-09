@@ -85,4 +85,7 @@ export async function remove(id) {
   demo.db.events = demo.db.events.filter((x) => x.id !== id);
   demoSave();
 }
-
+export async function appInfo() {
+  if (NATIVE) { try { return await plugin.appInfo(); } catch (e) { return { versionName: '?' }; } }
+  return { versionName: 'דפדפן' };
+}

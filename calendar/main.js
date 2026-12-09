@@ -643,8 +643,9 @@ function openSettings() {
     ${srow('שחזור מהיומן', '<span class="chev">‹</span>', 'id="rowBkPull"')}
     ${srow('גיבוי הגדרות ושמות', '<span class="chev">‹</span>', 'id="rowBackup"')}
     ${srow('שחזור מגיבוי', '<span class="chev">‹</span>', 'id="rowRestore"')}
-    <div class="hint" style="text-align:center;margin-top:18px">גרסה ${VERSION}</div>
+    <div class="hint" style="text-align:center;margin-top:18px">גרסה ${VERSION}<span id="nv"></span></div>
   </div>`;
+  cal.appInfo().then((i) => { const el = $('nv'); if (!el) return; const n = (v) => +(/(\d+)\s*$/.exec(String(v)) || [0, 0])[1]; el.textContent = ' · מותקן ' + i.versionName + (n(i.versionName) > n(VERSION) ? ' (הקבצים ישנים: לסגור ולפתוח מחדש)' : ''); });
   showSheet();
   $('shX').onclick = () => { closeSheet(); render(); };
   $('rowAcct').onclick = () => pickAccount(true);
