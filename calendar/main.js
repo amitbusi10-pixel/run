@@ -316,6 +316,7 @@ async function render(reload = true, dir = 0) {
   $('addLbl').textContent = `הוסף ב-${st.sel.d} ${MONTHS_SHORT[st.sel.m - 1]}`;
 }
 async function setView(v) {
+  if (v !== st.view) $('g').animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,.7,.25,1)' });
   st.view = v;
   if (v === 'year') st.y = st.sel.y;
   if (v === 'month') { st.y = st.sel.y; st.m = st.sel.m; }
@@ -324,7 +325,18 @@ async function setView(v) {
 const VIEWS = ['year', 'month', 'week', 'day'];
 const zoom = (dir) => { const i = VIEWS.indexOf(st.view) + dir; if (i >= 0 && i < VIEWS.length) setView(VIEWS[i]); };
 
+let sliding = false;
+// מעבר חודש עם החצים: אותה גלישה כמו בהחלקה עם האצבע
+function slideMonth(n) {
+  const g = $('g'), W = g.clientWidth || 360;
+  sliding = true;
+  g.appendChild(monthPane(n));
+  g.style.willChange = 'transform'; g.style.transition = 'transform .32s cubic-bezier(.22,.7,.25,1)';
+  requestAnimationFrame(() => requestAnimationFrame(() => { g.style.transform = `translateX(${n > 0 ? W : -W}px)`; }));
+  setTimeout(() => { g.style.transition = ''; g.style.transform = ''; g.style.willChange = ''; g.querySelectorAll(':scope > .pane').forEach((x) => x.remove()); sliding = false; step(n, true); }, 360);
+}
 function step(n, still) {
+  if (!still && st.view === 'month' && st.prefs.scroll === 'swipe') { if (!sliding) slideMonth(n); return; }
   if (st.view === 'month') {
     let m = st.m + n, y = st.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
     if (st.prefs.scroll === 'cont') { scrollToMonth(y, m); return; }
@@ -385,8 +397,8 @@ function monthPane(n) {
   const swipeEnd = (commitDir) => {
     const W = g.clientWidth || 360, dir = sw ? sw.dir : 0; sw = null; cancelAnimationFrame(raf);
     const clean = () => { g.style.transition = ''; g.style.transform = ''; g.style.willChange = ''; g.querySelectorAll(':scope > .pane').forEach((x) => x.remove()); };
-    if (commitDir) { g.style.transition = 'transform .18s ease-out'; g.style.transform = `translateX(${commitDir > 0 ? W : -W}px)`; setTimeout(() => { clean(); step(commitDir, true); }, 190); }
-    else { g.style.transition = 'transform .16s ease-out'; g.style.transform = 'translateX(0)'; setTimeout(clean, 170); }
+    if (commitDir) { g.style.transition = 'transform .26s cubic-bezier(.22,.7,.25,1)'; g.style.transform = `translateX(${commitDir > 0 ? W : -W}px)`; setTimeout(() => { clean(); step(commitDir, true); }, 270); }
+    else { g.style.transition = 'transform .24s cubic-bezier(.22,.7,.25,1)'; g.style.transform = 'translateX(0)'; setTimeout(clean, 250); }
     void dir;
   };
   const hold = (ms) => { swallow = true; setTimeout(() => (swallow = false), ms); };
@@ -611,7 +623,8 @@ async function openEditor(opt) {
 
 // ---------- התראות: מתוזמנות בטלפון ל-45 הימים הקרובים, ומתחדשות בכל פתיחה ושינוי ----------
 const CAPN = window.Capacitor;
-const LN = window.__LNmock || (CAPN && CAPN.isNativePlatform && CAPN.isNativePlatform() && CAPN.isPluginAvailable && CAPN.isPluginAvailable('LocalNotifications') ? CAPN.registerPlugin('LocalNotifications') : null);
+// בטלפון אין registerPlugin (הוא קיים רק בחבילה לדפדפן), לכן לוקחים את התוסף מ-Plugins. תקלה כאן לעולם לא תפיל את האפליקציה.
+const LN = (() => { try { if (window.__LNmock) return window.__LNmock; if (!(CAPN && CAPN.isNativePlatform && CAPN.isNativePlatform())) return null; return (CAPN.Plugins && CAPN.Plugins.LocalNotifications) || (CAPN.registerPlugin ? CAPN.registerPlugin('LocalNotifications') : null); } catch (e) { return null; } })();
 const SOUNDS = [['default', 'צליל הטלפון'], ['chime', 'פעמונים'], ['bell', 'צלצול'], ['soft', 'עדין'], ['silent', 'בלי צליל']];
 const BEFORE = [[0, 'בזמן האירוע'], [10, '10 דקות לפני'], [60, 'שעה לפני'], [1440, 'יום לפני'], [2880, 'יומיים לפני'], [10080, 'שבוע לפני']];
 const SITE = 'https://amitbusi10-pixel.github.io/run/calendar/';

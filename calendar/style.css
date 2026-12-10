@@ -173,3 +173,14 @@ footer{height:calc(58px + var(--bot));padding-top:4px}
 .btn-ok.wide{width:100%;padding:14px;border-radius:14px;margin-top:14px;font-weight:700}
 .upd{position:fixed;left:10px;right:10px;bottom:90px;z-index:80;background:var(--card);border:2px solid var(--acc);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px #0008;font-weight:600}
 .upd span{flex:1}.upd button{font:inherit;border:0;border-radius:12px;padding:8px 14px;background:var(--bg2);color:var(--ink)}.upd button[data-go]{background:var(--acc);color:#fff;font-weight:700}
+
+/* מעברים רכים */
+@keyframes sheetUp{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.sheet:not([hidden]){animation:sheetUp .28s cubic-bezier(.22,.7,.25,1)}
+.evmenu .bk{animation:fadeIn .2s ease-out}.evmenu .card{animation:sheetUp .26s cubic-bezier(.22,.7,.25,1)}
+.upd{animation:sheetUp .3s cubic-bezier(.22,.7,.25,1)}
+.toast:not([hidden]){animation:fadeIn .2s ease-out}
+.d .list,.day .list{animation:fadeIn .22s ease-out}
+button,.nchips span,.seg span,.tg{transition:transform .12s ease,background-color .2s ease}
+button:active,.nchips span:active{transform:scale(.96)}
