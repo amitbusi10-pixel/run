@@ -17,7 +17,7 @@ const lsSet = (k, v) => { if (k === 'tpl') tplCache = null; localStorage.setItem
 
 const now = new Date();
 const today = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
-const DEFAULTS = { theme: 3, fs: 1, heb: true, hol: true, erev: true, mod: true, fast: true, rc: true, more: true, scroll: 'swipe', startView: 'month', pinch: true, wk0: 0, slots: 3, yy: true, pk: true, v: 3 };
+const DEFAULTS = { theme: 3, fs: 1, heb: true, hol: true, erev: true, mod: true, fast: true, rc: true, more: true, scroll: 'swipe', startView: 'month', pinch: true, wk0: 0, slots: 3, yy: true, pk: true, nOn: true, nBefore: '1440,60', nHol: true, nSound: 'default', nTime: '08:00', v: 3 };
 if (ls('calVisV', 0) < 2) { localStorage.removeItem('calVis'); localStorage.setItem('calVisV', '2'); } // איפוס חד-פעמי של בחירות יומנים ישנות
 const hm0 = /^#(\d{4})-(\d{1,2})$/.exec(location.hash);
 const st = {
@@ -300,6 +300,7 @@ function renderDayView() {
 
 // ---------- ציור ראשי ----------
 async function render(reload = true, dir = 0) {
+  if (reload) planSoon();
   indexEvents(); renderHeader(); renderDow();
   $('hdl').style.display = st.view === 'month' && st.prefs.scroll !== 'cont' ? '' : 'none';
   if (st.view === 'month') {
@@ -593,7 +594,10 @@ async function openEditor(opt) {
     if (!q('fCal').value) { toast('אין יומן לכתיבה. בדוק שחשבון גוגל מסונכרן בטלפון'); return; }
     const alerts = q('fAl').value === alert0 && opt.id ? (ev.alerts || []) : q('fAl').value === '' ? [] : [Number(q('fAl').value)];
     const payload = { id: opt.id, calendarId: Number(q('fCal').value), title: title || '(ללא כותרת)', start, end, allDay: all, location: q('fLoc').value.trim(), notes: q('fNote').value, rrule: q('fRep').value, color: opt.id && !ev.ownColor && color === ev.color ? undefined : color, alerts };
-    try { await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); return; }
+    let saved;
+    try { saved = await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); return; }
+    const evId = opt.id || (saved && saved.id);
+    if (evId && q('fAl').value !== alert0) { const own = ls('nOwn', {}); own[evId] = q('fAl').value === '' ? [] : [Number(q('fAl').value)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
     if (title) { const t = tpls(), sh = q('fShort').value.trim(); t[title] = { short: sh || undefined, color, alert: q('fAl').value, rrule: q('fRep').value, location: payload.location, allDay: all, start: all ? '' : q('fSt').value, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId }; lsSet('tpl', t); }
     lsSet('lastCal', payload.calendarId);
     closeSheet(); toast('נשמר'); await render();
@@ -603,6 +607,116 @@ async function openEditor(opt) {
     try { await cal.remove(opt.id); } catch (e) { toast('המחיקה נכשלה'); return; }
     closeSheet(); toast('נמחק'); await render();
   };
+}
+
+// ---------- התראות: מתוזמנות בטלפון ל-45 הימים הקרובים, ומתחדשות בכל פתיחה ושינוי ----------
+const CAPN = window.Capacitor;
+const LN = window.__LNmock || (CAPN && CAPN.isNativePlatform && CAPN.isNativePlatform() && CAPN.isPluginAvailable && CAPN.isPluginAvailable('LocalNotifications') ? CAPN.registerPlugin('LocalNotifications') : null);
+const SOUNDS = [['default', 'צליל הטלפון'], ['chime', 'פעמונים'], ['bell', 'צלצול'], ['soft', 'עדין'], ['silent', 'בלי צליל']];
+const BEFORE = [[0, 'בזמן האירוע'], [10, '10 דקות לפני'], [60, 'שעה לפני'], [1440, 'יום לפני'], [2880, 'יומיים לפני'], [10080, 'שבוע לפני']];
+const SITE = 'https://amitbusi10-pixel.github.io/run/calendar/';
+const befores = () => String(st.prefs.nBefore).split(',').filter((x) => x !== '').map(Number);
+const chanId = () => 'luach_' + st.prefs.nSound;
+const nid = (s) => { let h = 7; for (const ch of s) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0; return Math.abs(h) || 1; };
+async function ensureChannel() {
+  const s = st.prefs.nSound, c = { id: chanId(), name: 'תזכורות: ' + (SOUNDS.find((x) => x[0] === s) || SOUNDS[0])[1], importance: s === 'silent' ? 2 : 5, visibility: 1, vibration: s !== 'silent' };
+  if (s !== 'default' && s !== 'silent') c.sound = s + '.wav';
+  await LN.createChannel(c);
+}
+const toLN = (n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, channelId: chanId(), smallIcon: 'ic_stat_luach', iconColor: '#E0852E', actionTypeId: 'luach', extra: { snooze: !!n.snooze } });
+function whenText(e, begin, at) {
+  const d = new Date(begin), n = new Date(at);
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
+  const day = days === 0 ? 'היום' : days === 1 ? 'מחר' : `ביום ${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  return day + (e.allDay ? '' : ' בשעה ' + timeStr(e.begin)) + (e.location ? ' · ' + e.location : '');
+}
+async function buildNotes() {
+  const now = Date.now(), end = now + 45 * 864e5, [hh, mm] = String(st.prefs.nTime).split(':').map(Number), own = ls('nOwn', {}), out = [];
+  const vis = new Set(visibleCals().map((c) => c.id));
+  for (const e of await cal.events(now - 864e5, end + 8 * 864e5)) {
+    if (e.title === BK_TITLE || (st.cals.length && !vis.has(e.calendarId))) continue;
+    let begin = e.begin;
+    if (e.allDay) { const d = new Date(e.begin); begin = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh, mm).getTime(); }
+    for (const o of own[e.id] || befores()) {
+      const off = e.allDay && o < 1440 ? 0 : o, at = begin - off * 60000;
+      if (at > now && at <= end) out.push({ id: nid(`${e.id}|${e.begin}|${off}`), at, title: e.title || 'אירוע', body: whenText(e, begin, at) });
+    }
+  }
+  if (st.prefs.nHol) for (let i = 0; i < 45; i++) {
+    const d = addDays(today.y, today.m, today.d, i), hs = holsOf(d.y, d.m, d.d), at = new Date(d.y, d.m - 1, d.d, hh, mm).getTime();
+    if (hs.length && at > now) out.push({ id: nid('h' + key(d.y, d.m, d.d)), at, title: 'היום: ' + hs[0].name, body: hs.slice(1).map((h) => h.name).join(' · ') || 'לוח שנה' });
+  }
+  const seen = new Set();
+  return out.filter((n) => !seen.has(n.id) && seen.add(n.id)).sort((a, b) => a.at - b.at).slice(0, 150);
+}
+let planTimer = 0, planSig = '';
+function planSoon() { if (!LN) return; clearTimeout(planTimer); planTimer = setTimeout(plan, 2500); }
+async function plan() {
+  try {
+    if (!st.granted) return;
+    const notes = st.prefs.nOn ? await buildNotes() : [];
+    const sig = JSON.stringify([st.prefs.nSound, notes]);
+    if (sig === planSig) return;
+    const old = ((await LN.getPending()).notifications || []).filter((n) => !st.prefs.nOn || !(n.extra && n.extra.snooze));
+    if (old.length) await LN.cancel({ notifications: old.map((n) => ({ id: n.id })) });
+    if (notes.length) { await ensureChannel(); await LN.schedule({ notifications: notes.map(toLN) }); }
+    planSig = sig;
+  } catch (e) { console.error('התראות', e); }
+}
+async function notesInit() {
+  if (!LN) return;
+  try {
+    if (st.prefs.nOn && (await LN.checkPermissions()).display !== 'granted') await LN.requestPermissions();
+    await LN.registerActionTypes({ types: [{ id: 'luach', actions: [{ id: 'snooze', title: 'תזכיר בעוד שעה' }, { id: 'ok', title: 'הבנתי' }] }] });
+    LN.addListener('localNotificationActionPerformed', async (a) => {
+      if (a.actionId !== 'snooze') return;
+      await ensureChannel();
+      await LN.schedule({ notifications: [toLN({ id: nid('s' + Date.now()), title: a.notification.title, body: a.notification.body, at: Date.now() + 3600e3, snooze: true })] });
+      toast('אזכיר בעוד שעה');
+    });
+  } catch (e) { console.error('התראות', e); }
+  planSoon();
+}
+function openAlerts() {
+  if (!LN) { const b = subSheet('התראות', '<div class="hint">כדי לקבל התראות צריך להתקין פעם אחת את הגרסה החדשה.</div><button class="btn-ok wide" id="aGet">להורדת הגרסה החדשה</button>'); b.querySelector('#aGet').onclick = () => window.open(SITE, '_blank'); return; }
+  const p = st.prefs, sel = befores();
+  const body = subSheet('התראות', `
+    ${srow('התראות פעילות', tg('nOn', p.nOn))}
+    <div class="set-h">מתי להתריע? (אפשר כמה)</div>
+    <div class="nchips">${BEFORE.map(([v, t]) => `<span data-b="${v}" class="${sel.includes(v) ? 'on' : ''}">${t}</span>`).join('')}</div>
+    <div class="set-h">צליל</div>
+    <div class="nchips">${SOUNDS.map(([v, t]) => `<span data-s="${v}" class="${p.nSound === v ? 'on' : ''}">${t}</span>`).join('')}</div>
+    ${srow('חגים וראשי חודשים', tg('nHol', p.nHol))}
+    <div class="row"><label style="flex:1">שעה לאירוע של יום שלם</label><input type="time" id="aTime" value="${p.nTime}" style="flex:none;width:110px"></div>
+    <button class="btn-ok wide" id="aTest">לנסות התראה עכשיו</button>
+    <div class="hint">ההתראה תופיע בעוד 5 שניות. אפשר לנעול את המסך ולראות.</div>`);
+  const changed = () => { savePrefs(); planSoon(); };
+  body.querySelectorAll('[data-tg]').forEach((t) => (t.onclick = () => { const id = t.dataset.tg; st.prefs[id] = !st.prefs[id]; t.classList.toggle('on', st.prefs[id]); changed(); }));
+  body.querySelectorAll('[data-b]').forEach((c) => (c.onclick = () => { const v = +c.dataset.b, s = befores(); st.prefs.nBefore = (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]).join(','); c.classList.toggle('on'); changed(); }));
+  body.querySelectorAll('[data-s]').forEach((c) => (c.onclick = () => { st.prefs.nSound = c.dataset.s; body.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === c)); changed(); }));
+  body.querySelector('#aTime').onchange = (e) => { if (e.target.value) { st.prefs.nTime = e.target.value; changed(); } };
+  body.querySelector('#aTest').onclick = async () => {
+    try {
+      if ((await LN.requestPermissions()).display !== 'granted') { toast('צריך לאשר התראות בהגדרות הטלפון'); return; }
+      await ensureChannel();
+      await LN.schedule({ notifications: [toLN({ id: nid('t' + Date.now()), title: 'תור לפיזיותרפיה', body: 'מחר בשעה 16:00', at: Date.now() + 5000, snooze: true })] });
+      toast('ההתראה תגיע בעוד 5 שניות');
+    } catch (e) { toast('לא הצלחתי לשלוח התראה'); }
+  };
+}
+
+// ---------- הצעה לעדכן כשיש קובץ התקנה חדש (שינוי שלא מגיע לבד) ----------
+async function checkNative() {
+  if (!cal.NATIVE) return;
+  try {
+    const m = await (await fetch(SITE + 'ota.json?' + Date.now(), { cache: 'no-store' })).json();
+    const have = +(String((await cal.appInfo()).versionName).split('.')[1] || 0);
+    if (!m.native || !have || have >= m.native) return;
+    const el = document.createElement('div'); el.className = 'upd';
+    el.innerHTML = '<span>יש גרסה חדשה של לוח שנה</span><button data-go>לעדכן</button><button data-no>אחר כך</button>';
+    el.onclick = (e) => { if (e.target.hasAttribute('data-go')) window.open(SITE, '_blank'); if (e.target.tagName === 'BUTTON') el.remove(); };
+    document.body.appendChild(el);
+  } catch (e) { /* בלי אינטרנט */ }
 }
 
 // ---------- הגדרות ----------
@@ -629,6 +743,8 @@ function openSettings() {
     ${srow('ראשי חודשים', tg('rc', p.rc))}
     ${srow('יום ירושלים', tg('yy', p.yy))}
     ${srow('פורים קטן', tg('pk', p.pk))}
+    <div class="set-h">התראות</div>
+    ${srow('התראות וצליל', '<span class="chev">‹</span>', 'id="rowAlerts"')}
     <div class="set-h">גלילה ותצוגה</div>
     ${srow('גלילה בין חודשים', seg('scroll', [['swipe', 'החלקה בין חודשים'], ['cont', 'גלילה רציפה']], p.scroll))}
     ${srow('תצוגת פתיחה', seg('startView', [['month', 'חודש'], ['week', 'שבוע']], p.startView))}
@@ -653,6 +769,7 @@ function openSettings() {
   $('rowNames').onclick = openNames;
   $('rowBk').onclick = async () => { await bkPush(true); openSettings(); };
   $('rowBkPull').onclick = async () => { if (!confirm('לשחזר את ההגדרות והשמות מהגיבוי ביומן? מה שיש עכשיו יוחלף.')) return; if (await bkPull()) { toast('שוחזר מהיומן'); closeSheet(); render(); } else toast('לא נמצא גיבוי ביומן'); };
+  $('rowAlerts').onclick = openAlerts;
   $('rowBackup').onclick = doBackup;
   $('rowRestore').onclick = openRestore;
   sheet().onclick = (e) => {
@@ -776,7 +893,7 @@ applyLook();
   const ga = googleAccounts();
   if (ga.length === 1 && !st.mainAcct) { st.mainAcct = ga[0]; lsSet('mainAcct', st.mainAcct); }
   if (st.granted && (st.mainAcct || !ga.length) && !ls('bkInit', false)) { await bkPull(); lsSet('bkInit', true); } // מכשיר חדש: שחזור מהיומן
-  if (!ls('tplClean1', false)) { // ניקוי חד-פעמי של השמות השמורים (האירועים ביומן לא נוגעים): נשארים רק משמרת שנייה ופיזיותרפיה
+  if (!ls('tplClean1', false) && Object.keys(tpls()).length) { // ניקוי חד-פעמי של השמות השמורים (האירועים ביומן לא נוגעים): נשארים רק משמרת שנייה ופיזיותרפיה
     const t = tpls(); for (const n of Object.keys(t)) if (!/משמרת\s*שני|פיז\S*רפ/.test(n)) delete t[n];
     lsSet('tpl', t); lsSet('tplSeeded2', true); lsSet('tplClean1', true);
   }
@@ -784,6 +901,7 @@ applyLook();
   if (!hm0 && st.prefs.startView === 'week') st.view = 'week';
   await render();
   window.__otaOk && window.__otaOk(); // הגרסה עלתה תקין
+  notesInit(); checkNative();
   if (ga.length > 1 && !st.mainAcct) pickAccount(false);
   if (st.granted && !ls('tplSeeded2', false) && (st.mainAcct || !ga.length)) { // תבניות להשלמה מהאירועים של חצי השנה האחרונה (פעם אחת)
     try {

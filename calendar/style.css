@@ -166,3 +166,10 @@ footer{height:calc(58px + var(--bot));padding-top:4px}
 .evmenu .mt{font-size:15px;color:var(--mut);text-align:center;padding:4px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .evmenu button{font:inherit;font-size:17px;font-weight:600;padding:14px;border-radius:14px;border:0;background:var(--bg2);color:var(--ink)}
 .evmenu button.dng{background:#d9534f;color:#fff}
+
+.nchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.nchips span{padding:10px 15px;border-radius:22px;background:var(--card);font-size:14px;font-weight:600}
+.nchips span.on{background:var(--acc);color:#fff}
+.btn-ok.wide{width:100%;padding:14px;border-radius:14px;margin-top:14px;font-weight:700}
+.upd{position:fixed;left:10px;right:10px;bottom:90px;z-index:80;background:var(--card);border:2px solid var(--acc);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px #0008;font-weight:600}
+.upd span{flex:1}.upd button{font:inherit;border:0;border-radius:12px;padding:8px 14px;background:var(--bg2);color:var(--ink)}.upd button[data-go]{background:var(--acc);color:#fff;font-weight:700}
