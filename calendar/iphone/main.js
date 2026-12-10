@@ -174,14 +174,11 @@ function fillRow(row, cap) {
     for (const h of hs[i].filter((x) => !x.grp && x.type !== 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR[h.type] });
     for (const h of hs[i].filter((x) => x.type === 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR.rc });
     for (const e of byDay.get(key(y, mo, d)) || []) items.push({ t: chipLabel(e.title || '(ללא כותרת)'), c: e.color });
-    const room = cap - ph;
-    let shown, more = 0, corner = 0;
-    if (items.length <= room) shown = items;
-    else if (room >= 2) { shown = items.slice(0, room - 1); more = items.length - shown.length; }
-    else { shown = room === 1 ? items.slice(0, 1) : []; corner = items.length - shown.length; } // אין מקום לשורת "+": התג עולה לפינה
-    el.querySelector('.chips').innerHTML = '<i class="chip ph"></i>'.repeat(ph) + shown.map((x) => `<i class="chip" style="background:${x.c}">${esc(x.t)}</i>`).join('') + (more ? `<i class="more">+${more}</i>` : '');
-    const old = el.querySelector(':scope > .mk'); if (old) old.remove();
-    if (corner) el.insertAdjacentHTML('afterbegin', `<b class="mk" dir="ltr">+${corner}</b>`);
+    // מה שלא נכנס מסומן בנקודה בצבע של האירוע, בעמודה בצד המשבצת, בלי לכסות את מספר היום
+    const shown = items.slice(0, Math.max(0, cap - ph)), rest = items.slice(shown.length);
+    el.querySelector('.chips').innerHTML = '<i class="chip ph"></i>'.repeat(ph) + shown.map((x) => `<i class="chip" style="background:${x.c}">${esc(x.t)}</i>`).join('');
+    el.querySelector(':scope > .dots')?.remove();
+    if (rest.length) el.insertAdjacentHTML('afterbegin', `<b class="dots" aria-label="עוד ${rest.length} אירועים">${rest.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
   });
 }
 const fillAll = (root, cap) => root.querySelectorAll('.wk').forEach((row) => fillRow(row, cap));
@@ -274,7 +271,7 @@ function renderDow() {
 function dayItemsHtml(y, m, d) {
   const hs = holsOf(y, m, d), list = byDay.get(key(y, m, d)) || [];
   let html = '';
-  for (const e of list) html += `<button class="ev" data-id="${e.id}"><i style="background:${e.color}"></i><div><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}</div></div></button>`;
+  for (const e of list) html += `<button class="ev" data-id="${e.id}"><i style="background:${e.color}"></i><div><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}${ls('attIds', []).includes(e.id) ? ' · 📎' : ''}</div></div></button>`;
   for (const x of hs) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
   return html || '<div class="none">אין אירועים ביום הזה</div>';
 }
@@ -571,7 +568,10 @@ async function openEditor(opt) {
     ev = { title: '', allDay: multi, begin: new Date(s.y, s.m - 1, s.d, h, 0).getTime(), end: new Date(f.y, f.m - 1, f.d, h + 1, 0).getTime(), color: PALETTE[5], alerts: [60], rrule: '', location: '', notes: '', calendarId: ls('lastCal', null), _s: s, _f: f };
   }
   const writable = st.cals.filter((c) => c.writable && (calVisible(c) || c.id === ev.calendarId));
-  if (!ev.calendarId || !writable.some((c) => c.id === ev.calendarId)) { const p = writable.find((c) => c.name === c.account && c.account === st.mainAcct) || writable.find((c) => c.primary) || writable[0]; ev.calendarId = p ? p.id : null; }
+  // אירוע חדש נשמר תמיד בחשבון הגוגל הראשי, כדי שיעבור לכל טלפון בלי לבחור כלום
+  const home = mainCal(writable);
+  if (!opt.id && home) ev.calendarId = home.id;
+  else if (!ev.calendarId || !writable.some((c) => c.id === ev.calendarId)) ev.calendarId = home ? home.id : null;
   let sd, ed, stm, etm;
   if (ev.allDay) { const a = new Date(ev.begin), b = new Date(Math.max(ev.begin, ev.end - 86400000)); sd = dstr(a.getUTCFullYear(), a.getUTCMonth() + 1, a.getUTCDate()); ed = dstr(b.getUTCFullYear(), b.getUTCMonth() + 1, b.getUTCDate()); stm = '09:00'; etm = '10:00'; if (ev._s) { sd = dstr(ev._s.y, ev._s.m, ev._s.d); ed = dstr(ev._f.y, ev._f.m, ev._f.d); } }
   else { const a = new Date(ev.begin), b = new Date(ev.end); sd = dstr(a.getFullYear(), a.getMonth() + 1, a.getDate()); ed = dstr(b.getFullYear(), b.getMonth() + 1, b.getDate()); stm = timeStr(ev.begin); etm = timeStr(ev.end); }
@@ -592,12 +592,35 @@ async function openEditor(opt) {
     <div class="row"><label>התראה</label><select id="fAl">${alertOpts.map(([v, t]) => `<option value="${v}" ${v === alert0 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="row"><label>חזרה</label><select id="fRep">${repOpts.map(([v, t]) => `<option value="${esc(v)}" ${v === ev.rrule ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="row"><label>מיקום</label><input id="fLoc" value="${esc(ev.location)}" placeholder="מיקום"></div>
-    ${writable.length > 1 && !opt.id ? `<div class="row"><label>יומן</label><select id="fCal">${writable.map((c) => `<option value="${c.id}" ${c.id === ev.calendarId ? 'selected' : ''}>${esc(mask(c.name))}</option>`).join('')}</select></div>` : `<input type="hidden" id="fCal" value="${ev.calendarId ?? ''}">`}
-    <div class="row"><label>הערות</label><textarea id="fNote" placeholder="הערות">${esc(ev.notes)}</textarea></div>
+    ${writable.length > 1 && !opt.id ? `<div class="row"><label>איפה לשמור</label><select id="fCal">${[...writable].sort((x, z) => (z === home) - (x === home)).map((c) => `<option value="${c.id}" ${c.id === ev.calendarId ? 'selected' : ''}>${esc(calName(c, home))}</option>`).join('')}</select></div><div class="hint where" id="fWhere"></div>` : `<input type="hidden" id="fCal" value="${ev.calendarId ?? ''}">`}
+    <div class="row stack notes"><label>הערות</label><textarea id="fNote" placeholder="כתוב כאן…">${esc(ev.notes)}</textarea>
+      <div class="thumbs" id="attBox"></div>
+      <button type="button" class="attAdd" id="attAdd">📎 צירוף תמונה</button>
+      <input type="file" id="attFile" accept="image/*" multiple hidden>
+      <div class="hint" id="attHint" hidden>התמונות נשמרות בטלפון הזה בלבד.</div></div>
     ${opt.id && ev.rrule ? '<div class="hint">אירוע חוזר: שינוי או מחיקה חלים על כל הסדרה.</div>' : ''}
     ${opt.id ? '<button class="del" id="shDel">מחיקת האירוע</button>' : ''}
   </div>`;
   showSheet();
+  // תמונות מצורפות: מהגלריה או מהקבצים, מוקטנות ונשמרות בטלפון
+  let pics = [], picsTouched = false;
+  const drawPics = () => {
+    const box = $('attBox'); if (!box) return;
+    box.innerHTML = pics.map((p, i) => `<figure><img src="${p}" data-view="${i}" alt="תמונה ${i + 1}"><button type="button" data-rm="${i}" aria-label="הסרה">✕</button></figure>`).join('');
+    $('attHint').hidden = !pics.length;
+  };
+  if (opt.id) attGet(opt.id).then((l) => { if (!picsTouched) { pics = l; drawPics(); } });
+  $('attAdd').onclick = () => $('attFile').click();
+  $('attFile').onchange = async (e) => {
+    for (const f of [...e.target.files].slice(0, 8)) { try { pics.push(await shrink(f)); picsTouched = true; } catch (err) { toast('לא הצלחתי לפתוח את התמונה'); } }
+    e.target.value = ''; drawPics();
+  };
+  $('attBox').onclick = (e) => {
+    const rm = e.target.closest('[data-rm]'); if (rm) { pics.splice(+rm.dataset.rm, 1); picsTouched = true; drawPics(); return; }
+    const v = e.target.closest('[data-view]'); if (v) viewPic(pics[+v.dataset.view]);
+  };
+  const where = () => { const el = $('fWhere'); if (!el) return; const ok = home && +$('fCal').value === home.id && String(home.account).includes('@'); el.textContent = ok ? '✓ נשמר בגוגל שלך: יופיע גם בטלפון חדש. לא צריך לשנות כלום.' : '⚠ האירוע לא יישמר בחשבון הגוגל הראשי שלך'; el.classList.toggle('warn', !ok); };
+  where(); if ($('fWhere')) $('fCal').addEventListener('change', where);
   let color = ev.color;
   const q = (id) => $(id);
   const syncAll = () => { const a = q('fAll').checked; q('fSt').style.display = q('fEt').style.display = a ? 'none' : ''; };
@@ -628,8 +651,7 @@ async function openEditor(opt) {
     q('fAl').value = t.alert ?? q('fAl').value;
     if ([...q('fRep').options].some((o) => o.value === t.rrule)) q('fRep').value = t.rrule || '';
     q('fLoc').value = t.location || q('fLoc').value; q('fAll').checked = !!t.allDay; syncAll();
-    if (t.cal && q('fCal').tagName === 'SELECT' && [...q('fCal').options].some((o) => +o.value === t.cal)) q('fCal').value = t.cal;
-    if (!t.allDay && t.start) { q('fSt').value = t.start; const s = new Date(`${q('fSd').value}T${t.start}`); const e2 = new Date(s.getTime() + (t.durMin || 60) * 60000); q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); }
+        if (!t.allDay && t.start) { q('fSt').value = t.start; const s = new Date(`${q('fSd').value}T${t.start}`); const e2 = new Date(s.getTime() + (t.durMin || 60) * 60000); q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); }
     lastStart = at('fSd', 'fSt'); q('sug').hidden = true;
   };
   if (!opt.id) {
@@ -664,12 +686,14 @@ async function openEditor(opt) {
     const evId = opt.id || (saved && saved.id);
     if (evId && q('fAl').value !== alert0) { const own = ls('nOwn', {}); own[evId] = q('fAl').value === '' ? [] : [Number(q('fAl').value)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
     if (title) { const t = tpls(), sh = q('fShort').value.trim() || (q('fShort').dataset.touched ? '' : (t[title] || {}).short || ''); t[title] = { short: sh || undefined, color, alert: q('fAl').value, rrule: q('fRep').value, location: payload.location, allDay: all, start: all ? '' : q('fSt').value, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId }; lsSet('tpl', t); }
+    if (evId && picsTouched) await attSet(evId, pics);
     lsSet('lastCal', payload.calendarId);
     closeSheet(); toast('נשמר'); await render();
   };
   if (opt.id) q('shDel').onclick = async () => {
     if (!(await ask(ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true))) return;
     try { await cal.remove(opt.id); } catch (e) { toast('המחיקה נכשלה'); return; }
+    attSet(opt.id, []);
     closeSheet(); toast('נמחק'); await render();
   };
 }
@@ -876,7 +900,7 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['שם החודש תמיד בשורה אחת, וטקסט לא נחתך באמצע מילה', 'כשיש עדכון חדש קופצת הודעה, ולוחצים "לעדכן"', 'יותר מקום לרשימת האירועים של היום', 'המסגרת של היום הנבחר מסודרת, מעל הפסים', 'גוררים את כל האזור שמתחת ללוח כדי להגדיל ולהקטין', 'כפתור "לבדוק אם יש עדכון" בהגדרות'];
+const NEWS = ['הודעת עדכון עובדת תמיד, גם באייפון', 'אירועים שלא נכנסים למשבצת מסומנים בנקודות צבעוניות', 'אפשר לצרף תמונה לאירוע, מהגלריה או מהקבצים', 'אירוע חדש נשמר אוטומטית בגוגל שלך', 'שם החודש תמיד בשורה אחת, וטקסט לא נחתך באמצע מילה', 'כשיש עדכון חדש קופצת הודעה, ולוחצים "לעדכן"', 'יותר מקום לרשימת האירועים של היום', 'המסגרת של היום הנבחר מסודרת, מעל הפסים', 'גוררים את כל האזור שמתחת ללוח כדי להגדיל ולהקטין', 'כפתור "לבדוק אם יש עדכון" בהגדרות'];
 function whatsNew() {
   const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
@@ -884,16 +908,18 @@ function whatsNew() {
 
 // ---------- עדכונים: כשיש גרסה חדשה מוצגת הודעה, וכל אחד לוחץ "לעדכן" מתי שנוח לו ----------
 const OTA_FILES = ['main.js', 'bridge.js', 'holidays.js', 'version.js', 'style.css'];
-const otaRoot = () => localStorage.getItem('otaTest') || SITE + (localStorage.getItem('otaBeta') ? 'beta/' : '');
+// תמיד בודקים את הערוץ של כולם. מי שבמצב בדיקה בודק גם את ערוץ הבדיקה, ולוקחים את החדש מביניהם
+const otaRoots = () => { const site = localStorage.getItem('otaTest') || SITE; return localStorage.getItem('otaBeta') && !window.__WEBAPP ? [site, site + 'beta/'] : [site]; };
 const otaState = () => { try { return JSON.parse(localStorage.getItem('ota') || '{}') || {}; } catch (e) { return {}; } };
 async function checkUpdate(manual) {
-  if (window.__WEBAPP) { if (manual) location.reload(); return; }
-  try {
-    const root = otaRoot(), m = await (await fetch(root + 'ota.json?' + Date.now(), { cache: 'no-store' })).json();
-    const mine = +(String(VERSION).split('.')[1] || 0);
-    if (!m || !(m.n > mine) || m.n === otaState().bad) { if (manual) toast('האפליקציה מעודכנת ✓'); return; }
-    showUpdate(m.n, root);
-  } catch (e) { if (manual) toast('לא הצלחתי לבדוק. יש אינטרנט?'); }
+  const found = (await Promise.all(otaRoots().map(async (root) => {
+    try { const r = await fetch(root + 'ota.json?' + Date.now(), { cache: 'no-store' }); const m = r.ok && (await r.json()); return m && m.n ? { n: m.n, root } : null; } catch (e) { return null; }
+  }))).filter(Boolean).sort((x, y) => y.n - x.n);
+  if (!found.length) { if (manual) toast('לא הצלחתי לבדוק. יש אינטרנט?'); return; }
+  const u = found[0], mine = +(String(VERSION).split('.')[1] || 0);
+  // גרסה שנכשלה פעם לא מוצעת לבד, אבל לחיצה על "לבדוק אם יש עדכון" מנסה אותה שוב
+  if (!(u.n > mine) || (!manual && u.n === otaState().bad)) { if (manual) toast('האפליקציה מעודכנת ✓'); return; }
+  showUpdate(u.n, u.root);
 }
 function showUpdate(n, root) {
   document.querySelector('.upd')?.remove();
@@ -904,13 +930,50 @@ function showUpdate(n, root) {
     if (b.hasAttribute('data-no')) { el.remove(); return; }
     b.textContent = 'מעדכן…'; b.disabled = true;
     try {
+      if (window.__WEBAPP) { // אייפון ודפדפן: מרעננים את הקבצים השמורים וטוענים מחדש
+        await Promise.all([location.href, ...OTA_FILES.map((f) => new URL(f, location.href).href)].map(async (url) => { const r = await fetch(url, { cache: 'reload' }); if (!r.ok) throw new Error(url); }));
+        location.reload(); return;
+      }
       const texts = await Promise.all(OTA_FILES.map(async (f) => { const r = await fetch(root + f + '?' + n, { cache: 'no-store' }); if (!r.ok) throw new Error(f); return r.text(); }));
       const files = {}; OTA_FILES.forEach((f, i) => (files[f] = texts[i]));
-      localStorage.setItem('ota', JSON.stringify({ n, files, pending: false, ok: false, bad: otaState().bad }));
+      localStorage.setItem('ota', JSON.stringify({ n, files, pending: false, ok: false, bad: otaState().bad === n ? undefined : otaState().bad }));
       location.reload();
     } catch (err) { b.textContent = 'לעדכן'; b.disabled = false; toast('העדכון לא הצליח. נסה שוב'); }
   };
   document.body.appendChild(el);
+}
+
+// ---------- איפה נשמר אירוע ----------
+function mainCal(list) { return list.find((c) => c.name === c.account && c.account === st.mainAcct) || list.find((c) => c.account === st.mainAcct && c.primary) || list.find((c) => c.account === st.mainAcct) || list.find((c) => c.primary) || list[0]; }
+function calName(c, home) {
+  const n = mask(c.name), google = String(c.account || '').includes('@');
+  const short = n.split('@')[0].slice(0, 12);
+  return home && c.id === home.id && google ? 'הגוגל שלי ✓' : google ? `גוגל אחר: ${short}` : `${short} (רק בטלפון)`;
+}
+
+// ---------- תמונות מצורפות (נשמרות במאגר המקומי של הטלפון) ----------
+const attDB = () => new Promise((res, rej) => { const r = indexedDB.open('luach-att', 1); r.onupgradeneeded = () => r.result.createObjectStore('att'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function attGet(id) { try { const db = await attDB(); return await new Promise((res) => { const q = db.transaction('att').objectStore('att').get(String(id)); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch (e) { return []; } }
+async function attSet(id, list) {
+  try {
+    const db = await attDB();
+    await new Promise((res, rej) => { const t = db.transaction('att', 'readwrite'), s = t.objectStore('att'); if (list.length) s.put(list, String(id)); else s.delete(String(id)); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    const ids = ls('attIds', []).filter((x) => x !== id); if (list.length) ids.push(id); lsSet('attIds', ids);
+  } catch (e) { toast('התמונה לא נשמרה: אין מספיק מקום'); }
+}
+function shrink(file) { // עד 1400 פיקסלים בצד הארוך, כדי לא למלא את הטלפון
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+    img.src = url;
+  });
+}
+function viewPic(src) {
+  const m = document.createElement('div'); m.className = 'viewer pickm';
+  m.innerHTML = `<img src="${src}" alt=""><button>סגירה</button>`;
+  m.onclick = () => m.remove(); m.addEventListener('cancel', () => m.remove());
+  document.body.appendChild(m);
 }
 
 // ---------- הגדרות ----------
@@ -1124,6 +1187,7 @@ applyLook();
 })();
 window.addEventListener('resize', () => { if (st.view === 'month') render(false); });
 let lastCheck = Date.now();
+setInterval(() => { if (!document.hidden) checkUpdate(false); }, 30 * 60000); // גם כשהאפליקציה נשארת פתוחה
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkUpdate(false); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; const n = new Date(); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); render(); });
 window.__app = { st, setView, zoom };
