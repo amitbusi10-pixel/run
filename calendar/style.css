@@ -223,3 +223,44 @@ button:active,.nchips span:active{transform:scale(.96)}
 .news{margin:0 0 6px;padding-inline-start:22px;line-height:1.8;font-size:15px}
 /* גרסת אייפון: מסתירים את מה שלא פועל בה */
 body.web .row:has(#fAl),body.web #rowBk,body.web #rowBkPull,body.web #rowAlerts,body.web #rowAcct,body.web #rowCals,body.web .set-h:has(+ #rowAlerts),body.web .set-h:has(+ #rowAcct){display:none}
+
+/* כל המלבן שמתחת ללוח נגרר */
+.day{touch-action:none}
+.day .list{touch-action:pan-y}
+.day>.dt{touch-action:none;cursor:ns-resize;-webkit-user-select:none;user-select:none;padding:4px 0 8px;margin-bottom:0}
+.grid.sizing .chip:not(.ph){animation:fadeIn .18s ease-out}
+.grid.sizing .c{transition:none}
+.wk{contain:layout style}
+/* תג "+" קטן בפינה, שלא יכסה את מספר היום */
+.mk{top:0;left:0;font-size:calc(7.5px*var(--fs));padding:0 2px;line-height:1.3;border-radius:7px 0 6px 0}
+#app .grid.page{touch-action:none}
+
+/* המסגרת של היום הנבחר מצוירת מעל הכול, גם מעל פס של חג */
+.c.sel,.c.rng{outline:0;z-index:auto}
+.c.sel::after,.c.rng::after{content:'';position:absolute;inset:0;border:3px solid var(--ink);border-radius:inherit;z-index:6;pointer-events:none}
+.c.rng::after{border:2px dashed var(--ink)}
+.c.out.sel,.c.out.rng{opacity:1}
+/* צמצום רווחים: יותר מקום לרשימת היום (שטח המגע של הידית נשאר גדול) */
+header{padding:calc(var(--top) + 2px) 14px 0}
+.nav{width:36px;height:34px;font-size:28px}
+.dow{padding:3px 8px}
+.hdl{height:20px}
+.day{padding:0 14px}
+.day>.dt{padding:0 0 1px;gap:8px}
+.day>.dt b{font-size:calc(22px*var(--fs));line-height:1.15}
+.day .dt span{font-size:13px}
+.day .ev{min-height:42px;padding:4px 10px;margin-top:5px}
+.day .tt{font-size:calc(14px*var(--fs))}
+footer{height:calc(50px + var(--bot));padding-top:3px}
+.add{padding:7px 22px}
+.add b{font-size:20px}
+.upd span small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.upd button{white-space:nowrap}
+
+/* שום טקסט לא יורד שורה ולא מזיז את המסך */
+.ttl h1{width:170px;min-width:170px;height:34px;line-height:34px;white-space:nowrap;overflow:hidden}
+.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.dow span,.dow div{white-space:nowrap}
+.c .h.long{font-size:calc(8.2px*var(--fs));letter-spacing:-.25px}
+.add span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day>.dt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

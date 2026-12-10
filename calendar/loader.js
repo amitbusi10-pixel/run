@@ -1,7 +1,8 @@
 // מנגנון עדכון אוטומטי: בכל פתיחה בודק באתר אם יש גרסה חדשה, מוריד אותה, שומר בטלפון ומפעיל.
 // אם גרסה חדשה לא עלתה כמו שצריך, בפתיחה הבאה חוזרים לגרסה שמותקנת באפליקציה.
 (function () {
-  var BASE = localStorage.getItem('otaBase') || 'https://amitbusi10-pixel.github.io/run/calendar/';
+  var SITE = 'https://amitbusi10-pixel.github.io/run/calendar/';
+  var base = function () { return localStorage.getItem('otaBase') || SITE + (localStorage.getItem('otaBeta') ? 'beta/' : ''); };
   var JS = ['main.js', 'bridge.js', 'holidays.js', 'version.js'], ALL = JS.concat(['style.css']), KEY = 'ota';
   var here = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
   var read = function () { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } };
@@ -26,14 +27,19 @@
       var lk = document.querySelector('link[href="style.css"]'); if (lk) lk.disabled = true;
     }
     boot(!!use);
-    // בדיקת עדכון ברקע
-    fetch(BASE + 'ota.json?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
-      var cur = Math.max(bundledN, use ? use.n : 0), o2 = read();
-      if (!m || !(m.n > cur) || m.n === o2.bad) return;
-      return Promise.all(ALL.map(function (f) { return fetch(BASE + f + '?' + m.n, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }); })).then(function (texts) {
-        var files = {}; ALL.forEach(function (f, i) { files[f] = texts[i]; });
-        if (write({ n: m.n, files: files, pending: false, ok: false, bad: o2.bad })) location.reload();
-      });
-    }).catch(function () { /* אין אינטרנט: ממשיכים עם מה שיש */ });
+    // בדיקת עדכון: בכל פתיחה, בחזרה לאפליקציה, ומהכפתור בהגדרות
+    window.__checkUpdate = function () {
+      var B = base();
+      return fetch(B + 'ota.json?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (m) {
+        var cur = Math.max(bundledN, use ? use.n : 0), o2 = read();
+        if (!m || !(m.n > cur) || m.n === o2.bad) return 'none';
+        return Promise.all(ALL.map(function (f) { return fetch(B + f + '?' + m.n, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }); })).then(function (texts) {
+          var files = {}; ALL.forEach(function (f, i) { files[f] = texts[i]; });
+          if (!write({ n: m.n, files: files, pending: false, ok: false, bad: o2.bad })) return 'error';
+          location.reload(); return 'updating';
+        });
+      }).catch(function () { return 'error'; });
+    };
+    window.__checkUpdate(); // בגרסאות חדשות main.js מפנה את זה לערוץ החירום, והעדכון הרגיל בלחיצה
   });
 })();
