@@ -174,14 +174,11 @@ function fillRow(row, cap) {
     for (const h of hs[i].filter((x) => !x.grp && x.type !== 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR[h.type] });
     for (const h of hs[i].filter((x) => x.type === 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR.rc });
     for (const e of byDay.get(key(y, mo, d)) || []) items.push({ t: chipLabel(e.title || '(ללא כותרת)'), c: e.color });
-    const room = cap - ph;
-    let shown, more = 0, corner = 0;
-    if (items.length <= room) shown = items;
-    else if (room >= 2) { shown = items.slice(0, room - 1); more = items.length - shown.length; }
-    else { shown = room === 1 ? items.slice(0, 1) : []; corner = items.length - shown.length; } // אין מקום לשורת "+": התג עולה לפינה
-    el.querySelector('.chips').innerHTML = '<i class="chip ph"></i>'.repeat(ph) + shown.map((x) => `<i class="chip" style="background:${x.c}">${esc(x.t)}</i>`).join('') + (more ? `<i class="more">+${more}</i>` : '');
-    const old = el.querySelector(':scope > .mk'); if (old) old.remove();
-    if (corner) el.insertAdjacentHTML('afterbegin', `<b class="mk" dir="ltr">+${corner}</b>`);
+    // מה שלא נכנס מסומן בנקודה בצבע של האירוע, בעמודה בצד המשבצת, בלי לכסות את מספר היום
+    const shown = items.slice(0, Math.max(0, cap - ph)), rest = items.slice(shown.length);
+    el.querySelector('.chips').innerHTML = '<i class="chip ph"></i>'.repeat(ph) + shown.map((x) => `<i class="chip" style="background:${x.c}">${esc(x.t)}</i>`).join('');
+    el.querySelector(':scope > .dots')?.remove();
+    if (rest.length) el.insertAdjacentHTML('afterbegin', `<b class="dots" aria-label="עוד ${rest.length} אירועים">${rest.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
   });
 }
 const fillAll = (root, cap) => root.querySelectorAll('.wk').forEach((row) => fillRow(row, cap));
@@ -903,7 +900,7 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['אפשר לצרף תמונה לאירוע, מהגלריה או מהקבצים', 'אירוע חדש נשמר אוטומטית בגוגל שלך', 'שם החודש תמיד בשורה אחת, וטקסט לא נחתך באמצע מילה', 'כשיש עדכון חדש קופצת הודעה, ולוחצים "לעדכן"', 'יותר מקום לרשימת האירועים של היום', 'המסגרת של היום הנבחר מסודרת, מעל הפסים', 'גוררים את כל האזור שמתחת ללוח כדי להגדיל ולהקטין', 'כפתור "לבדוק אם יש עדכון" בהגדרות'];
+const NEWS = ['אירועים שלא נכנסים למשבצת מסומנים בנקודות צבעוניות', 'אפשר לצרף תמונה לאירוע, מהגלריה או מהקבצים', 'אירוע חדש נשמר אוטומטית בגוגל שלך', 'שם החודש תמיד בשורה אחת, וטקסט לא נחתך באמצע מילה', 'כשיש עדכון חדש קופצת הודעה, ולוחצים "לעדכן"', 'יותר מקום לרשימת האירועים של היום', 'המסגרת של היום הנבחר מסודרת, מעל הפסים', 'גוררים את כל האזור שמתחת ללוח כדי להגדיל ולהקטין', 'כפתור "לבדוק אם יש עדכון" בהגדרות'];
 function whatsNew() {
   const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
