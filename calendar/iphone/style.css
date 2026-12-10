@@ -215,3 +215,11 @@ button:active,.nchips span:active{transform:scale(.96)}
 .tip span{flex:1}
 .tip button{flex:none;border:0;background:transparent;color:var(--ink);font-size:16px;padding:4px 8px}
 .tip.float{position:fixed;left:10px;right:10px;bottom:calc(82px + var(--bot));z-index:5;box-shadow:0 6px 18px #0008;animation:sheetUp .3s ease-out}
+
+/* ידית רחבה ונוחה */
+.hdl{height:38px;position:relative;z-index:3;-webkit-user-select:none;user-select:none}
+.hdl i{width:120px;height:7px;border-radius:5px;opacity:.75;transition:width .15s,background-color .15s}
+.hdl.on i{width:160px}
+.news{margin:0 0 6px;padding-inline-start:22px;line-height:1.8;font-size:15px}
+/* גרסת אייפון: מסתירים את מה שלא פועל בה */
+body.web .row:has(#fAl),body.web #rowBk,body.web #rowBkPull,body.web #rowAlerts,body.web #rowAcct,body.web #rowCals,body.web .set-h:has(+ #rowAlerts),body.web .set-h:has(+ #rowAcct){display:none}

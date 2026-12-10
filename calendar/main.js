@@ -91,6 +91,7 @@ const bkPayload = () => JSON.stringify({ v: 1, prefs: st.prefs, tpl: tpls() });
 function bkCal() { const a = st.mainAcct, w = st.cals.filter((c) => c.writable); return w.find((c) => c.name === c.account && c.account === a) || w.find((c) => c.account === a && c.primary) || w.find((c) => c.account === a) || w.find((c) => c.primary) || w[0]; }
 async function bkFind() { const e = (await cal.events(BK_DAY - 864e5, BK_DAY + 3 * 864e5)).find((x) => x.title === BK_TITLE); return e ? { id: e.id, calId: e.calendarId } : { id: null, calId: (bkCal() || {}).id }; }
 async function bkPush(manual) {
+  if (window.__WEBAPP) return;
   try {
     if (!st.granted) return;
     const f = await bkFind(), body = bkPayload(); if (!f.calId) return;
@@ -118,7 +119,7 @@ function holsOf(y, m, d) {
   return r.filter((h) => (h.type === 'rc' ? p.rc : h.type === 'mem' || h.type === 'ind' ? p.mod : h.type === 'mod' ? (h.key === 'YY' ? p.yy : p.pk) : h.type === 'fast' ? p.fast : h.type === 'erev' ? p.hol && p.erev : p.hol));
 }
 const hebLabel = (y, m, d, first) => { const h = hebDate(y, m, d); return gematria(h.day) + (h.day === 1 || first ? ' ' + (HE_MONTH[h.month] || '') : ''); };
-const HEADPX = () => 36 * st.prefs.fs, SLOTPX = () => 15 * st.prefs.fs + 2;
+const HEADPX = () => (st.prefs.heb ? 36 : 24) * st.prefs.fs, SLOTPX = () => 15 * st.prefs.fs + 2;
 // ---------- טקסט שנכנס בדיוק במשבצת ----------
 let mctx = null;
 const textW = (t) => { mctx = mctx || document.createElement('canvas').getContext('2d'); mctx.font = `500 ${9.5 * st.prefs.fs}px Rubik, sans-serif`; return mctx.measureText(t).width; };
@@ -133,7 +134,7 @@ const capFor = (rh) => Math.max(1, Math.floor((rh - HEADPX()) / SLOTPX() + 0.02)
 function cellHtml(c) {
   const dw = dow(c.y, c.m, c.d);
   const cls = ['c', st.prefs.scroll === 'swipe' && c.m !== st.m ? 'out' : '', dw === 5 ? 'f' : '', dw === 6 ? 's' : '', same(c, today) ? 'tod' : '', same(c, st.sel) ? 'sel' : ''].join(' ');
-  return `<div class="${cls}" data-k="${key(c.y, c.m, c.d)}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><span class="n">${c.d}</span><span class="h">${st.prefs.heb ? hebLabel(c.y, c.m, c.d, c.d === 1) : ''}</span><div class="chips"></div></div>`;
+  return `<div class="${cls}" data-k="${key(c.y, c.m, c.d)}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><span class="n">${c.d}</span>${st.prefs.heb ? `<span class="h">${hebLabel(c.y, c.m, c.d, c.d === 1)}</span>` : ''}<div class="chips"></div></div>`;
 }
 function fillRow(row, cap) {
   const cells = [...row.querySelectorAll(':scope > .c')];
@@ -176,17 +177,18 @@ const W_BEFORE = 60, W_AFTER = 60;
 const mv = { weeks: [], stride: 100, rh: 90, anchor: null, tick: 0, req: 0 };
 const firstOfMonthWeek = (y, m) => weekStart(y, m, 1);
 function monthRows(y, m) {
-  const s = firstOfMonthWeek(y, m), days = new Date(y, m, 0).getDate();
-  const rows = Math.ceil((diffDays(s, { y, m, d: days }) + 1) / 7);
-  return Array.from({ length: rows }, (_, i) => addDays(s.y, s.m, s.d, i * 7));
+  const s = firstOfMonthWeek(y, m);
+  return Array.from({ length: 6 }, /* תמיד 6 שורות, כדי שכל החודשים יהיו באותו גודל */ (_, i) => addDays(s.y, s.m, s.d, i * 7));
 }
 function availGridHeight() {
   const app = $('app'), h = (id) => ($(id).style.display === 'none' ? 0 : $(id).offsetHeight);
-  return app.clientHeight - document.querySelector('header').offsetHeight - h('sub') - h('dow') - h('hdl') - document.querySelector('footer').offsetHeight - 96;
+  return app.clientHeight - document.querySelector('header').offsetHeight - h('sub') - h('dow') - h('hdl') - document.querySelector('footer').offsetHeight;
 }
 function setRh(rh, rows) {
   const g = $('g'); mv.rh = rh; mv.stride = rh + 4;
   g.style.setProperty('--rh', rh + 'px');
+  g.style.setProperty('--hd', HEADPX() + 'px');
+  requestAnimationFrame(() => { const d = $('d'); d.style.visibility = d.clientHeight < 60 ? 'hidden' : ''; }); // לוח מורחב עד הסוף: לא מציגים רשימה חתוכה
   if (st.prefs.scroll !== 'cont') g.style.height = (6 + rows * (rh + 4)) + 'px';
 }
 function buildMonth(centerOnMonth) {
@@ -206,8 +208,9 @@ function buildMonth(centerOnMonth) {
     setRh(Math.max(60, Math.floor((gh - 6) / 5) - 4), weeks.length);
   } else {
     const avail = availGridHeight(), H = HEADPX(), S = SLOTPX();
-    mv.nmax = Math.max(1, Math.floor(((avail - 6) / weeks.length - 4 - H) / S));
-    const n = Math.max(1, Math.min(mv.nmax, st.prefs.slots));
+    const fit = (space) => Math.max(1, Math.floor(((space - 6) / weeks.length - 4 - H) / S));
+    mv.nmax = fit(avail); // עד הסוף: הלוח ממלא את המסך
+    const n = Math.max(1, Math.min(mv.nmax, st.prefs.slots2 ?? fit(avail - 96))); // ברירת מחדל: משאירים מקום לרשימת היום
     setRh(H + n * S, weeks.length);
   }
   g.innerHTML = weeks.map((w) => `<div class="wk">${Array.from({ length: 7 }, (_, i) => cellHtml(addDays(w.y, w.m, w.d, i))).join('')}</div>`).join('');
@@ -482,22 +485,29 @@ function monthPane(n) {
 
 // ---------- ידית למתיחת גובה הימים: גוררים למטה כדי להגדיל, למעלה כדי להקטין. נעצר רק על מספר שלם של פסי משימה ----------
 (function handle() {
-  const h = $('hdl'); let y0 = null, g0 = 0, moved = false;
-  h.addEventListener('pointerdown', (e) => { if (st.view !== 'month' || st.prefs.scroll === 'cont') return; y0 = e.clientY; moved = false; g0 = $('g').offsetHeight; mv.nf = (mv.rh - HEADPX()) / SLOTPX(); h.setPointerCapture(e.pointerId); h.classList.add('on'); });
+  const h = $('hdl'); let y0 = null, g0 = 0, n0 = 1, cap = 0, moved = false, anim = 0;
+  const apply = (nf) => { // גובה רציף לפי האצבע; הפסים מתעדכנים רק כשנכנס או יוצא פס שלם
+    mv.nf = nf; const rows = mv.weeks.length; setRh(HEADPX() + nf * SLOTPX(), rows);
+    const c = capFor(mv.rh); if (c !== cap) { cap = c; fillAll($('g'), c); }
+  };
+  h.addEventListener('pointerdown', (e) => { if (st.view !== 'month' || st.prefs.scroll === 'cont') return; cancelAnimationFrame(anim); y0 = e.clientY; moved = false; g0 = $('g').offsetHeight; n0 = (mv.rh - HEADPX()) / SLOTPX(); mv.nf = n0; cap = capFor(mv.rh); h.setPointerCapture(e.pointerId); h.classList.add('on'); });
   h.addEventListener('pointermove', (e) => {
     if (y0 == null) return;
     if (Math.abs(e.clientY - y0) > 4) moved = true;
-    const rows = mv.weeks.length, H = HEADPX(), S = SLOTPX();
-    let nf = ((g0 + (e.clientY - y0) - 6) / rows - 4 - H) / S;
-    nf = Math.max(1, Math.min(mv.nmax, nf)); mv.nf = nf;
-    setRh(H + nf * S, rows);
+    const rows = mv.weeks.length, nf = ((g0 + (e.clientY - y0) - 6) / rows - 4 - HEADPX()) / SLOTPX();
+    apply(Math.max(1, Math.min(mv.nmax, nf)));
   });
   const end = () => {
     if (y0 == null) return; y0 = null; h.classList.remove('on');
     if (!moved) return;
-    st.prefs.slots = Math.max(1, Math.min(mv.nmax, Math.round(mv.nf))); savePrefs();
-    const g = $('g'); g.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 120 });
-    buildMonth(true); renderDayPanel();
+    // גם משיכה קצרה (שליש צעד) מזיזה צעד שלם בכיוון הגרירה, ואז הלוח גולש למקום
+    const d = mv.nf - n0, base = Math.round(n0);
+    let target = Math.abs(d) < 0.15 ? base : d > 0 ? Math.max(base + 1, Math.round(mv.nf)) : Math.min(base - 1, Math.round(mv.nf));
+    target = Math.max(1, Math.min(mv.nmax, target));
+    st.prefs.slots2 = target; savePrefs();
+    const from = mv.nf, t0 = performance.now();
+    const tick = (t) => { const k = Math.min(1, (t - t0) / 220), ease = 1 - Math.pow(1 - k, 3); apply(from + (target - from) * ease); if (k < 1) anim = requestAnimationFrame(tick); };
+    anim = requestAnimationFrame(tick);
   };
   h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
 })();
@@ -831,6 +841,13 @@ new MutationObserver(() => {
   if (k) body.prepend(tipEl(k));
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
+// ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
+const NEWS = ['פס רחב ונוח יותר להגדלה ולהקטנה של הלוח', 'כל החודשים באותו גודל, והמעבר ביניהם חלק'];
+function whatsNew() {
+  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
+  m.querySelector('[data-n]').onclick = () => m.remove();
+}
+
 // ---------- הגדרות ----------
 const tg = (id, on) => `<span class="tg ${on ? 'on' : ''}" data-tg="${id}"></span>`;
 const seg = (id, opts, cur) => `<span class="seg" data-seg="${id}">${opts.map(([v, t]) => `<span data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</span>`).join('')}</span>`;
@@ -962,6 +979,7 @@ $('todayBtn').onclick = goToday;
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('addBtn').onclick = () => openEditor({});
+if (window.__WEBAPP) document.body.classList.add('web');
 $('prev').textContent = '‹'; $('next').textContent = '›'; // בעברית התווים מתהפכים, כך החצים פונים החוצה
 $('d').onclick = (e) => { const b = e.target.closest('button.ev'); if (b) openEditor({ id: Number(b.dataset.id) }); };
 
@@ -1016,7 +1034,7 @@ applyLook();
   window.__otaOk && window.__otaOk(); // הגרסה עלתה תקין
   notesInit(); checkNative();
   const lastVer = ls('lastVer', null);
-  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) toast('האפליקציה עודכנה לגרסה ' + VERSION + ' ✓'); lsSet('lastVer', VERSION); }
+  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) whatsNew(); lsSet('lastVer', VERSION); }
   monthTip();
   if (ga.length > 1 && !st.mainAcct) pickAccount(false);
   if (st.granted && !ls('tplSeeded2', false) && (st.mainAcct || !ga.length)) { // תבניות להשלמה מהאירועים של חצי השנה האחרונה (פעם אחת)
