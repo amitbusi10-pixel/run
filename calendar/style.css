@@ -184,3 +184,29 @@ footer{height:calc(58px + var(--bot));padding-top:4px}
 .d .list,.day .list{animation:fadeIn .22s ease-out}
 button,.nchips span,.seg span,.tg{transition:transform .12s ease,background-color .2s ease}
 button:active,.nchips span:active{transform:scale(.96)}
+
+/* חלונות בחירה בעיצוב האפליקציה */
+.pk{display:flex;flex:1;min-width:0;cursor:pointer;align-items:center}
+.pk>*{pointer-events:none}
+.stack .pk{flex:none;width:100%}
+.pickm{z-index:90}
+.pickm .card{max-height:82vh}
+.pickm .mq{font-size:17px;font-weight:600;text-align:center;padding:8px 6px 12px}
+.evmenu button.acc{background:var(--acc);color:#fff}
+.pickm .opts{padding:3px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
+.evmenu button.opt{display:flex;justify-content:space-between;align-items:center;text-align:right;padding:13px 16px;flex:none}
+.opt i{width:20px;height:20px;border-radius:50%;border:2px solid var(--mut);box-sizing:border-box}
+.opt.on{outline:2px solid var(--acc)}.opt.on i{border:6px solid var(--acc)}
+.cal-h{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-bottom:6px}
+.evmenu .cal-h button{padding:6px 18px;font-size:22px}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal-g em{font-style:normal;color:var(--mut);font-size:13px;padding:2px 0}
+.evmenu .cal-g button{padding:5px 0;border-radius:10px;font-size:16px;line-height:1.15;background:transparent;display:flex;flex-direction:column;align-items:center}
+.cal-g small{font-size:9px;font-weight:400;color:var(--mut)}
+.evmenu .cal-g button.now{outline:2px solid var(--ink)}
+.evmenu .cal-g button.on{background:var(--acc);color:#fff}.cal-g button.on small{color:#fff}
+.twrap{display:flex;justify-content:center;align-items:center;gap:14px;font-size:26px;font-weight:700}
+.tcol{height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;width:92px;padding:4px;scrollbar-width:none}
+.evmenu .tcol button{flex:none;padding:9px 0;font-size:20px}
+.evmenu .tcol button.on{background:var(--acc);color:#fff}
+.tshow{color:var(--ink)}

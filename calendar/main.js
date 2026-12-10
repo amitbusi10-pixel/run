@@ -511,7 +511,7 @@ let sheetPushed = false;
 const showSheet = () => { sheet().hidden = false; if (!sheetPushed) { sheetPushed = true; history.pushState({ sheet: 1 }, ''); } };
 let subBack = null; // בתוך תת-מסך, כפתור החזרה של הטלפון חוזר צעד אחד
 const closeSheet = () => { subBack = null; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; if (sheetPushed) { sheetPushed = false; history.back(); } };
-window.addEventListener('popstate', () => { if (!sheet().hidden && subBack) { const f = subBack; subBack = null; history.pushState({ sheet: 1 }, ''); f(); return; } if (!sheet().hidden) { sheetPushed = false; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; render(); } });
+window.addEventListener('popstate', () => { const pm = document.querySelector('.pickm'); if (pm) { pm.dispatchEvent(new Event('cancel')); history.pushState({ sheet: 1 }, ''); return; } if (!sheet().hidden && subBack) { const f = subBack; subBack = null; history.pushState({ sheet: 1 }, ''); f(); return; } if (!sheet().hidden) { sheetPushed = false; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; render(); } });
 const tpls = () => tplCache || (tplCache = ls('tpl', {}));
 const alertText = (v) => (ALERTS.find((a) => a[0] === String(v)) || ['', ''])[1];
 const repText = (v) => { const r = REPEATS.find((x) => x[0] === v); return r && r[0] ? r[1] : ''; };
@@ -624,7 +624,7 @@ async function openEditor(opt) {
     closeSheet(); toast('נשמר'); await render();
   };
   if (opt.id) q('shDel').onclick = async () => {
-    if (!confirm(ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?')) return;
+    if (!(await ask(ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true))) return;
     try { await cal.remove(opt.id); } catch (e) { toast('המחיקה נכשלה'); return; }
     closeSheet(); toast('נמחק'); await render();
   };
@@ -721,7 +721,7 @@ function openAlerts() {
     try {
       if ((await LN.requestPermissions()).display !== 'granted') { toast('צריך לאשר התראות בהגדרות הטלפון'); return; }
       await ensureChannel();
-      await LN.schedule({ notifications: [toLN({ id: nid('t' + Date.now()), title: 'תור לפיזיותרפיה', body: 'מחר בשעה 16:00', at: Date.now() + 5000, snooze: true })] });
+      await LN.schedule({ notifications: [toLN({ id: nid('t' + Date.now()), title: 'כך תיראה התזכורת', body: 'מחר בשעה 16:00', at: Date.now() + 5000, snooze: true })] });
       toast('ההתראה תגיע בעוד 5 שניות');
     } catch (e) { toast('לא הצלחתי לשלוח התראה'); }
   };
@@ -732,7 +732,9 @@ async function checkNative() {
   if (!cal.NATIVE) return;
   try {
     const m = await (await fetch(SITE + 'ota.json?' + Date.now(), { cache: 'no-store' })).json();
-    const have = +(String((await cal.appInfo()).versionName).split('.')[1] || 0);
+    const info = await cal.appInfo();
+    if (info.installer === 'com.android.vending') return; // מ-Google Play העדכונים מגיעים מהחנות
+    const have = +(String(info.versionName).split('.')[1] || 0);
     if (!m.native || !have || have >= m.native) return;
     const el = document.createElement('div'); el.className = 'upd';
     el.innerHTML = '<span>יש גרסה חדשה של לוח שנה</span><button data-go>לעדכן</button><button data-no>אחר כך</button>';
@@ -740,6 +742,71 @@ async function checkNative() {
     document.body.appendChild(el);
   } catch (e) { /* בלי אינטרנט */ }
 }
+
+// ---------- חלונות בחירה בעיצוב האפליקציה (במקום החלונות האפורים של הטלפון) ----------
+function popup(inner) {
+  const m = document.createElement('div'); m.className = 'evmenu pickm';
+  m.innerHTML = `<div class="bk"></div><div class="card">${inner}</div>`;
+  document.body.appendChild(m);
+  m.querySelector('.bk').onclick = () => m.dispatchEvent(new Event('cancel'));
+  m.addEventListener('cancel', () => m.remove());
+  return m;
+}
+function ask(text, yes = 'כן', danger = false) {
+  return new Promise((res) => {
+    const m = popup(`<div class="mq">${esc(text)}</div><button data-y class="${danger ? 'dng' : 'acc'}">${yes}</button><button data-n>ביטול</button>`);
+    m.addEventListener('cancel', () => res(false));
+    m.querySelector('[data-y]').onclick = () => { m.remove(); res(true); };
+    m.querySelector('[data-n]').onclick = () => m.dispatchEvent(new Event('cancel'));
+  });
+}
+const setVal = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+const titleOf = (el) => { const row = el.closest('.row'), l = row && row.querySelector('label'); return l ? l.textContent : ''; };
+function pickList(el) {
+  const m = popup(`<div class="mt">${esc(titleOf(el))}</div><div class="opts">${[...el.options].map((o) => `<button data-v="${esc(o.value)}" class="opt ${o.value === el.value ? 'on' : ''}"><span>${esc(o.textContent)}</span><i></i></button>`).join('')}</div>`);
+  m.querySelector('.opts').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; m.remove(); setVal(el, b.dataset.v); };
+  m.querySelector('.opt.on')?.scrollIntoView({ block: 'center' });
+}
+function pickDate(el) {
+  const [vy, vm, vd] = (el.value || dstr(today.y, today.m, today.d)).split('-').map(Number);
+  let y = vy, mo = vm;
+  const m = popup('<div class="cal"></div><button data-n>ביטול</button>'), box = m.querySelector('.cal');
+  m.querySelector('[data-n]').onclick = () => m.remove();
+  const draw = () => {
+    const lead = (dow(y, mo, 1) - st.prefs.wk0 + 7) % 7, days = new Date(y, mo, 0).getDate();
+    let cells = '<span></span>'.repeat(lead);
+    for (let d = 1; d <= days; d++) cells += `<button data-d="${d}" class="${y === vy && mo === vm && d === vd ? 'on' : ''} ${same({ y, m: mo, d }, today) ? 'now' : ''}">${d}<small>${gematria(hebDate(y, mo, d).day)}</small></button>`;
+    box.innerHTML = `<div class="cal-h"><button data-s="-1">›</button><b>${MONTHS[mo - 1]} ${y}</b><button data-s="1">‹</button></div><div class="cal-g">${Array.from({ length: 7 }, (_, i) => `<em>${'אבגדהוש'[(i + st.prefs.wk0) % 7]}׳</em>`).join('')}${cells}</div>`;
+  };
+  box.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.s) { mo += +b.dataset.s; if (mo < 1) { mo = 12; y--; } if (mo > 12) { mo = 1; y++; } draw(); return; }
+    m.remove(); setVal(el, dstr(y, mo, +b.dataset.d));
+  };
+  draw();
+}
+function pickTime(el) {
+  let [h, mi] = (el.value || '09:00').split(':').map(Number);
+  const mins = Array.from({ length: 12 }, (_, i) => i * 5); if (!mins.includes(mi)) { mins.push(mi); mins.sort((a, b) => a - b); }
+  const col = (name, list, cur) => `<div class="tcol" data-c="${name}">${list.map((v) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${pad(v)}</button>`).join('')}</div>`;
+  const m = popup(`<div class="mt">${esc(titleOf(el))}: <b class="tshow"></b></div><div class="twrap" dir="ltr">${col('h', Array.from({ length: 24 }, (_, i) => i), h)}<span>:</span>${col('m', mins, mi)}</div><button class="acc" data-y>אישור</button><button data-n>ביטול</button>`);
+  const show = () => (m.querySelector('.tshow').textContent = pad(h) + ':' + pad(mi));
+  m.querySelectorAll('.tcol').forEach((c) => {
+    const on = c.querySelector('.on'); if (on) c.scrollTop = on.offsetTop - c.offsetTop - c.clientHeight / 2 + on.offsetHeight / 2;
+    c.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; c.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); if (c.dataset.c === 'h') h = +b.dataset.v; else mi = +b.dataset.v; show(); };
+  });
+  m.querySelector('[data-y]').onclick = () => { m.remove(); setVal(el, pad(h) + ':' + pad(mi)); };
+  m.querySelector('[data-n]').onclick = () => m.remove();
+  show();
+}
+// כל שדה בחירה במסכים עטוף, כך שהלחיצה פותחת את החלון שלנו
+new MutationObserver(() => {
+  document.querySelectorAll('#sheet select, #sheet input[type=date], #sheet input[type=time]').forEach((el) => {
+    if (el.parentElement.classList.contains('pk')) return;
+    const w = document.createElement('span'); w.className = 'pk'; el.before(w); w.appendChild(el); el.tabIndex = -1;
+    w.onclick = () => { if (el.style.display === 'none') return; document.activeElement?.blur(); (el.tagName === 'SELECT' ? pickList : el.type === 'date' ? pickDate : pickTime)(el); };
+  });
+}).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- הגדרות ----------
 const tg = (id, on) => `<span class="tg ${on ? 'on' : ''}" data-tg="${id}"></span>`;
@@ -791,7 +858,7 @@ function openSettings() {
   $('rowCals').onclick = openCalendars;
   $('rowNames').onclick = openNames;
   $('rowBk').onclick = async () => { await bkPush(true); openSettings(); };
-  $('rowBkPull').onclick = async () => { if (!confirm('לשחזר את ההגדרות והשמות מהגיבוי ביומן? מה שיש עכשיו יוחלף.')) return; if (await bkPull()) { toast('שוחזר מהיומן'); closeSheet(); render(); } else toast('לא נמצא גיבוי ביומן'); };
+  $('rowBkPull').onclick = async () => { if (!(await ask('לשחזר את ההגדרות והשמות מהגיבוי ביומן? מה שיש עכשיו יוחלף.', 'שחזור'))) return; if (await bkPull()) { toast('שוחזר מהיומן'); closeSheet(); render(); } else toast('לא נמצא גיבוי ביומן'); };
   $('rowAlerts').onclick = openAlerts;
   $('rowBackup').onclick = doBackup;
   $('rowRestore').onclick = openRestore;
@@ -919,10 +986,6 @@ applyLook();
   const ga = googleAccounts();
   if (ga.length === 1 && !st.mainAcct) { st.mainAcct = ga[0]; lsSet('mainAcct', st.mainAcct); }
   if (st.granted && (st.mainAcct || !ga.length) && !ls('bkInit', false)) { await bkPull(); lsSet('bkInit', true); } // מכשיר חדש: שחזור מהיומן
-  if (!ls('tplClean1', false) && Object.keys(tpls()).length) { // ניקוי חד-פעמי של השמות השמורים (האירועים ביומן לא נוגעים): נשארים רק משמרת שנייה ופיזיותרפיה
-    const t = tpls(); for (const n of Object.keys(t)) if (!/משמרת\s*שני|פיז\S*רפ/.test(n)) delete t[n];
-    lsSet('tpl', t); lsSet('tplSeeded2', true); lsSet('tplClean1', true);
-  }
   bkReady = true; if (st.granted) bkSoon();
   if (!hm0 && st.prefs.startView === 'week') st.view = 'week';
   await render();
