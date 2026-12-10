@@ -1,4 +1,4 @@
-﻿// גשר ללוח השנה של הטלפון. באפליקציה: התוסף הנייטיב CalBridge. בדפדפן (לבדיקות בלבד): נתוני דוגמה ב-localStorage.
+// גשר ללוח השנה של הטלפון. באפליקציה: התוסף הנייטיב CalBridge. בדפדפן (לבדיקות בלבד): נתוני דוגמה ב-localStorage.
 const CAP = window.Capacitor;
 export const NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
 const plugin = NATIVE ? (CAP.registerPlugin ? CAP.registerPlugin('CalBridge') : (CAP.Plugins || {}).CalBridge) : null;
@@ -10,6 +10,7 @@ export const fromHex = (h) => (0xff000000 | parseInt(h.slice(1), 16)) >> 0;
 const DEMO_KEY = 'luach-demo';
 function demoLoad() {
   try { const j = JSON.parse(localStorage.getItem(DEMO_KEY)); if (j) return j; } catch (e) { /* ignore */ }
+  if (window.__WEBAPP) return { next: 1, events: [] }; // גרסת הדפדפן (אייפון): מתחילים ריק, בלי אירועי דוגמה
   const d = new Date(); const y = d.getFullYear(), m = d.getMonth();
   const t = (dd, h, mi) => new Date(y, m, dd, h, mi).getTime();
   const ev = [
@@ -52,7 +53,7 @@ export async function init() {
 }
 export async function calendars() {
   if (NATIVE) return (await plugin.listCalendars()).calendars.map((c) => ({ ...c, color: toHex(c.color) }));
-  return [{ id: 1, name: 'היומן שלי', account: 'דוגמה', color: '#2f86b5', writable: true, primary: true, visible: true }];
+  return [{ id: 1, name: 'היומן שלי', account: window.__WEBAPP ? '' : 'דוגמה', color: '#2f86b5', writable: true, primary: true, visible: true }];
 }
 export async function events(start, end) {
   if (NATIVE) return (await plugin.listEvents({ start, end })).events.map((e) => ({ ...e, color: toHex(e.color) }));

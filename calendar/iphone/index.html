@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#c9d6cf">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="לוח שנה">
+<title>לוח שנה</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="ib" id="menuBtn" aria-label="תפריט">☰</button>
+    <div class="ttl">
+      <button class="nav" id="prev" aria-label="חודש קודם">›</button>
+      <h1 id="title"></h1>
+      <button class="nav" id="next" aria-label="חודש הבא">‹</button>
+    </div>
+    <button class="ib today" id="todayBtn" aria-label="היום"><b id="todayNum"></b></button>
+  </header>
+  <div class="sub" id="sub"></div>
+  <div class="dow" id="dow"></div>
+  <div class="grid" id="g"></div>
+  <div class="hdl" id="hdl" aria-label="גרירה להגדלה והקטנה של הימים"><i></i></div>
+  <section class="day" id="d"></section>
+  <footer><button class="add" id="addBtn"><span id="addLbl"></span><b>＋</b></button></footer>
+</div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script>window.__WEBAPP = true;</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

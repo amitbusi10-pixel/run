@@ -17,7 +17,7 @@ const lsSet = (k, v) => { if (k === 'tpl') tplCache = null; localStorage.setItem
 
 const now = new Date();
 const today = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
-const DEFAULTS = { theme: 3, fs: 1, heb: true, hol: true, erev: true, mod: true, fast: true, rc: true, more: true, scroll: 'swipe', startView: 'month', pinch: true, wk0: 0, slots: 3, yy: true, pk: true, nOn: true, nBefore: '1440,60', nHol: true, nSound: 'default', nTime: '08:00', v: 3 };
+const DEFAULTS = { theme: 3, fs: 1, heb: true, hol: true, erev: true, mod: true, fast: true, rc: true, more: true, scroll: 'swipe', startView: 'month', pinch: true, wk0: 0, slots: 3, yy: true, pk: true, tips: true, nOn: true, nBefore: '1440,60', nHol: true, nSound: 'default', nTime: '08:00', v: 3 };
 if (ls('calVisV', 0) < 2) { localStorage.removeItem('calVis'); localStorage.setItem('calVisV', '2'); } // איפוס חד-פעמי של בחירות יומנים ישנות
 const hm0 = /^#(\d{4})-(\d{1,2})$/.exec(location.hash);
 const st = {
@@ -700,6 +700,7 @@ async function notesInit() {
   planSoon();
 }
 function openAlerts() {
+  if (!LN && window.__WEBAPP) { subSheet('התראות', '<div class="hint">בגרסה לאייפון אין עדיין התראות.</div>'); return; }
   if (!LN) { const b = subSheet('התראות', '<div class="hint">כדי לקבל התראות צריך להתקין פעם אחת את הגרסה החדשה.</div><button class="btn-ok wide" id="aGet">להורדת הגרסה החדשה</button>'); b.querySelector('#aGet').onclick = () => window.open(SITE, '_blank'); return; }
   const p = st.prefs, sel = befores();
   const body = subSheet('התראות', `
@@ -808,6 +809,28 @@ new MutationObserver(() => {
   });
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
+// ---------- הסברים קצרים: שורה אחת בכל מסך, וה-✕ מכבה את כולם ----------
+const TIPS = {
+  month: 'לחיצה על יום מציגה אותו, והכפתור למטה מוסיף אירוע. החלקה לצדדים עוברת חודש.',
+  editor: 'כותבים כותרת, בוחרים יום ושעה ולוחצים "שמירה". "קיצור" הוא מה שיופיע בתוך המשבצת.',
+  settings: 'כאן משנים צבעים, חגים והתראות. הכול נשמר לבד.',
+  alerts: 'בוחרים מתי לקבל תזכורת, ולוחצים "לנסות התראה עכשיו".',
+};
+const tipEl = (k, cls = '') => { const d = document.createElement('div'); d.className = 'tip ' + cls; d.innerHTML = `<span>${TIPS[k]}</span><button data-tipx aria-label="לסגור את כל ההסברים">✕</button>`; return d; };
+function monthTip() { document.querySelector('.tip.float')?.remove(); if (st.prefs.tips) document.body.appendChild(tipEl('month', 'float')); }
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-tipx]')) return;
+  e.stopPropagation(); st.prefs.tips = false; savePrefs(); document.querySelectorAll('.tip').forEach((x) => x.remove());
+  document.querySelector('[data-tg="tips"]')?.classList.remove('on');
+  toast('ההסברים כובו. אפשר להחזיר אותם בהגדרות');
+}, true);
+new MutationObserver(() => {
+  const sh = document.getElementById('sheet'), body = sh.querySelector('.sh-body'), h = sh.querySelector('h2');
+  if (!st.prefs.tips || !body || !h || body.querySelector('.tip')) return;
+  const k = /אירוע/.test(h.textContent) ? 'editor' : h.textContent === 'הגדרות' ? 'settings' : h.textContent === 'התראות' ? 'alerts' : null;
+  if (k) body.prepend(tipEl(k));
+}).observe(document.getElementById('sheet'), { childList: true, subtree: true });
+
 // ---------- הגדרות ----------
 const tg = (id, on) => `<span class="tg ${on ? 'on' : ''}" data-tg="${id}"></span>`;
 const seg = (id, opts, cur) => `<span class="seg" data-seg="${id}">${opts.map(([v, t]) => `<span data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</span>`).join('')}</span>`;
@@ -833,6 +856,7 @@ function openSettings() {
     ${srow('ראשי חודשים', tg('rc', p.rc))}
     ${srow('יום ירושלים', tg('yy', p.yy))}
     ${srow('פורים קטן', tg('pk', p.pk))}
+    ${srow('הסברים קצרים בכל מסך', tg('tips', p.tips))}
     <div class="set-h">התראות</div>
     ${srow('התראות וצליל', '<span class="chev">‹</span>', 'id="rowAlerts"')}
     <div class="set-h">גלילה ותצוגה</div>
@@ -991,6 +1015,9 @@ applyLook();
   await render();
   window.__otaOk && window.__otaOk(); // הגרסה עלתה תקין
   notesInit(); checkNative();
+  const lastVer = ls('lastVer', null);
+  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) toast('האפליקציה עודכנה לגרסה ' + VERSION + ' ✓'); lsSet('lastVer', VERSION); }
+  monthTip();
   if (ga.length > 1 && !st.mainAcct) pickAccount(false);
   if (st.granted && !ls('tplSeeded2', false) && (st.mainAcct || !ga.length)) { // תבניות להשלמה מהאירועים של חצי השנה האחרונה (פעם אחת)
     try {

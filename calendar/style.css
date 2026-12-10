@@ -210,3 +210,8 @@ button:active,.nchips span:active{transform:scale(.96)}
 .evmenu .tcol button{flex:none;padding:9px 0;font-size:20px}
 .evmenu .tcol button.on{background:var(--acc);color:#fff}
 .tshow{color:var(--ink)}
+
+.tip{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--acc);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.5;margin-top:6px}
+.tip span{flex:1}
+.tip button{flex:none;border:0;background:transparent;color:var(--ink);font-size:16px;padding:4px 8px}
+.tip.float{position:fixed;left:10px;right:10px;bottom:calc(82px + var(--bot));z-index:5;box-shadow:0 6px 18px #0008;animation:sheetUp .3s ease-out}
