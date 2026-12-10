@@ -125,6 +125,7 @@ const textW = (t) => { mctx = mctx || document.createElement('canvas').getContex
 const cellW = () => { const c = document.querySelector('#g .c'); return c && c.clientWidth ? c.clientWidth : (window.innerWidth - 16 - 24) / 7; };
 const chipRoom = () => cellW() - 4 - 4 - 2;
 function fitText(t, room = chipRoom()) { t = String(t); if (textW(t) <= room) return t; let r = t; while (r.length > 1 && textW(r) > room) r = r.slice(0, -1); return r.trimEnd(); }
+const holLabel = (t) => (textW(t) <= chipRoom() ? t : t.startsWith('ערב ') ? 'ערב חג' : /^(צום|תענית)/.test(t) ? 'צום' : fitText(t));
 const chipLabel = (title) => { const t = (tpls()[title] || {}).short; return fitText(t || title); };
 const capFor = (rh) => Math.max(1, Math.floor((rh - HEADPX()) / SLOTPX() + 0.02));
 
@@ -155,7 +156,7 @@ function fillRow(row, cap) {
     const ph = segs.filter((s) => i >= s.a && i <= s.b).reduce((mx, s) => Math.max(mx, s.slot + 1), 0);
     // סדר: חגים של יום אחד, אחר כך ראש חודש, אחר כך האירועים שלי
     const items = [];
-    for (const h of hs[i].filter((x) => !x.grp && x.type !== 'rc')) items.push({ t: h.short, c: TYPE_COLOR[h.type] });
+    for (const h of hs[i].filter((x) => !x.grp && x.type !== 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR[h.type] });
     for (const h of hs[i].filter((x) => x.type === 'rc')) items.push({ t: h.short, c: TYPE_COLOR.rc });
     for (const e of byDay.get(key(y, mo, d)) || []) items.push({ t: chipLabel(e.title || '(ללא כותרת)'), c: e.color });
     const room = cap - ph;
@@ -253,8 +254,8 @@ function renderDow() {
 function dayItemsHtml(y, m, d) {
   const hs = holsOf(y, m, d), list = byDay.get(key(y, m, d)) || [];
   let html = '';
-  for (const x of hs) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
   for (const e of list) html += `<button class="ev" data-id="${e.id}"><i style="background:${e.color}"></i><div><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}</div></div></button>`;
+  for (const x of hs) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
   return html || '<div class="none">אין אירועים ביום הזה</div>';
 }
 function renderDayPanel() {
@@ -273,7 +274,7 @@ function renderYear() {
     for (let i = 0; i < lead; i++) cells += '<span></span>';
     for (let d = 1; d <= days; d++) {
       const k = key(st.y, m, d), hol = holsOf(st.y, m, d).some((h) => h.type !== 'rc'), ev = (byDay.get(k) || []).length;
-      cells += `<span class="${same({ y: st.y, m, d }, today) ? 'tod' : ''} ${hol ? 'hol' : ''} ${ev ? 'ev' : ''}" data-k="${k}">${d}</span>`;
+      cells += `<span class="${same({ y: st.y, m, d }, today) ? 'tod' : ''} ${hol ? 'hol' : ''} ${ev ? 'has-ev' : ''}" data-k="${k}">${d}</span>`;
     }
     html += `<div class="ym" data-m="${m}"><b>${MONTHS[m - 1]}</b><div class="mg">${cells}</div></div>`;
   }
@@ -351,6 +352,7 @@ function scrollToMonth(y, m) {
   $('g').scrollTo({ top: idx * mv.stride, behavior: 'smooth' });
 }
 function goToday() {
+  if (sliding) { setTimeout(goToday, 380); return; }
   st.sel = { ...today };
   if (st.view === 'month' && st.prefs.scroll === 'cont' && mv.weeks.length) {
     const g = $('g'); g.querySelectorAll('.c.sel').forEach((e) => e.classList.remove('sel'));
@@ -412,6 +414,7 @@ function monthPane(n) {
   g.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) { clearTimeout(timer); drag = false; t0 = null; if (st.prefs.pinch) pinch = { d0: dist(e), done: false }; return; }
     if (e.touches.length !== 1) return;
+    pinch = null; // אחרי צביטה שמחקה את התא, שלא תיבלע הלחיצה הבאה
     const p = e.touches[0]; t0 = { x: p.clientX, y: p.clientY }; drag = false;
     a = b = st.view === 'month' ? cellAt(p.clientX, p.clientY) : null; t0.t = Date.now();
     clearTimeout(timer);
@@ -506,8 +509,9 @@ const dstr = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 const sheet = () => $('sheet');
 let sheetPushed = false;
 const showSheet = () => { sheet().hidden = false; if (!sheetPushed) { sheetPushed = true; history.pushState({ sheet: 1 }, ''); } };
-const closeSheet = () => { sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; if (sheetPushed) { sheetPushed = false; history.back(); } };
-window.addEventListener('popstate', () => { if (!sheet().hidden) { sheetPushed = false; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; render(); } });
+let subBack = null; // בתוך תת-מסך, כפתור החזרה של הטלפון חוזר צעד אחד
+const closeSheet = () => { subBack = null; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; if (sheetPushed) { sheetPushed = false; history.back(); } };
+window.addEventListener('popstate', () => { if (!sheet().hidden && subBack) { const f = subBack; subBack = null; history.pushState({ sheet: 1 }, ''); f(); return; } if (!sheet().hidden) { sheetPushed = false; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; render(); } });
 const tpls = () => tplCache || (tplCache = ls('tpl', {}));
 const alertText = (v) => (ALERTS.find((a) => a[0] === String(v)) || ['', ''])[1];
 const repText = (v) => { const r = REPEATS.find((x) => x[0] === v); return r && r[0] ? r[1] : ''; };
@@ -554,6 +558,10 @@ async function openEditor(opt) {
   const q = (id) => $(id);
   const syncAll = () => { const a = q('fAll').checked; q('fSt').style.display = q('fEt').style.display = a ? 'none' : ''; };
   syncAll(); q('fAll').onchange = syncAll;
+  const at = (d, t) => new Date(`${q(d).value}T${q(t).value || '00:00'}`).getTime();
+  let lastStart = at('fSd', 'fSt');
+  const moveEnd = () => { const s = at('fSd', 'fSt'); if (!s || !lastStart) { lastStart = s; return; } const e2 = new Date(at('fEd', 'fEt') + (s - lastStart)); lastStart = s; if (isNaN(e2)) return; q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); };
+  q('fSd').addEventListener('change', moveEnd); q('fSt').addEventListener('change', moveEnd);
   let setColor = (c) => { color = c; [...q('fCol').children].forEach((i) => i.classList.toggle('on', i.dataset.c === c)); };
   q('fCol').onclick = (e) => { if (e.target.dataset.c) setColor(e.target.dataset.c); };
   q('shX').onclick = closeSheet;
@@ -564,7 +572,8 @@ async function openEditor(opt) {
     q('fPrev').closest('.mini').style.width = cellW() + 'px';
     q('fCnt').textContent = sv.trim() ? Math.min(100, Math.round(textW(sv.trim()) / room * 100)) + '% מהמשבצת' : 'אוטומטי: תחילת הכותרת';
   };
-  q('fShort').addEventListener('input', () => { const v = q('fShort').value, f = fitText(v, chipRoom()); if (f !== v.trimEnd()) q('fShort').value = f; prev(); });
+  q('fTitle').addEventListener('input', () => { const m = tpls()[q('fTitle').value.trim()]; if (!q('fShort').dataset.touched && m && m.short) { q('fShort').value = m.short; prev(); } });
+  q('fShort').addEventListener('input', () => { q('fShort').dataset.touched = '1'; const v = q('fShort').value, f = fitText(v, chipRoom()); if (f !== v.trimEnd()) q('fShort').value = f; prev(); });
   q('fTitle').addEventListener('input', prev);
   const setColor0 = setColor; setColor = (c) => { setColor0(c); prev(); };
   prev();
@@ -577,7 +586,7 @@ async function openEditor(opt) {
     q('fLoc').value = t.location || q('fLoc').value; q('fAll').checked = !!t.allDay; syncAll();
     if (t.cal && q('fCal').tagName === 'SELECT' && [...q('fCal').options].some((o) => +o.value === t.cal)) q('fCal').value = t.cal;
     if (!t.allDay && t.start) { q('fSt').value = t.start; const s = new Date(`${q('fSd').value}T${t.start}`); const e2 = new Date(s.getTime() + (t.durMin || 60) * 60000); q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); }
-    q('sug').hidden = true;
+    lastStart = at('fSd', 'fSt'); q('sug').hidden = true;
   };
   if (!opt.id) {
     q('fTitle').addEventListener('input', () => {
@@ -610,7 +619,7 @@ async function openEditor(opt) {
     try { saved = await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); return; }
     const evId = opt.id || (saved && saved.id);
     if (evId && q('fAl').value !== alert0) { const own = ls('nOwn', {}); own[evId] = q('fAl').value === '' ? [] : [Number(q('fAl').value)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
-    if (title) { const t = tpls(), sh = q('fShort').value.trim(); t[title] = { short: sh || undefined, color, alert: q('fAl').value, rrule: q('fRep').value, location: payload.location, allDay: all, start: all ? '' : q('fSt').value, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId }; lsSet('tpl', t); }
+    if (title) { const t = tpls(), sh = q('fShort').value.trim() || (q('fShort').dataset.touched ? '' : (t[title] || {}).short || ''); t[title] = { short: sh || undefined, color, alert: q('fAl').value, rrule: q('fRep').value, location: payload.location, allDay: all, start: all ? '' : q('fSt').value, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId }; lsSet('tpl', t); }
     lsSet('lastCal', payload.calendarId);
     closeSheet(); toast('נשמר'); await render();
   };
@@ -738,10 +747,11 @@ const seg = (id, opts, cur) => `<span class="seg" data-seg="${id}">${opts.map(([
 const srow = (label, ctrl, extra = '') => `<div class="row" ${extra}><label>${label}</label>${ctrl}</div>`;
 function subSheet(title, bodyHtml, onBack = openSettings) {
   sheet().innerHTML = `<div class="sh-top"><button class="btn-x" id="shX">חזרה</button><h2>${title}</h2><span style="width:70px"></span></div><div class="sh-body" id="subBody">${bodyHtml}</div>`;
-  showSheet(); $('shX').onclick = onBack; sheet().onclick = null; sheet().onchange = null;
+  showSheet(); subBack = onBack; $('shX').onclick = () => { subBack = null; onBack(); }; sheet().onclick = null; sheet().onchange = null;
   return $('subBody');
 }
 function openSettings() {
+  subBack = null;
   const p = st.prefs, n = Object.keys(tpls()).length;
   sheet().innerHTML = `<div class="sh-top"><button class="btn-x" id="shX">סגירה</button><h2>הגדרות</h2><span style="width:70px"></span></div><div class="sh-body" id="setBody">
     <div class="set-h">מראה</div>
@@ -842,7 +852,7 @@ function openRestore() {
       const j = JSON.parse($('rTxt').value);
       if (!j || j.v !== 1) throw new Error('bad');
       st.prefs = loadPrefs(j.prefs || {}); lsSet('tpl', j.tpl || {}); st.calVis = j.calVis || {}; lsSet('calVis', st.calVis);
-      st.mainAcct = j.mainAcct || null; lsSet('mainAcct', st.mainAcct);
+      if (j.mainAcct && !String(j.mainAcct).includes('•')) { st.mainAcct = j.mainAcct; lsSet('mainAcct', st.mainAcct); } // כתובת מוסתרת לא דורסת את החשבון
       applyLook(); toast('שוחזר'); closeSheet(); render();
     } catch (e) { toast('הטקסט לא נראה כמו גיבוי'); }
   };
@@ -861,6 +871,7 @@ $('todayBtn').onclick = goToday;
 $('next').onclick = () => step(1);
 $('prev').onclick = () => step(-1);
 $('addBtn').onclick = () => openEditor({});
+$('prev').textContent = '‹'; $('next').textContent = '›'; // בעברית התווים מתהפכים, כך החצים פונים החוצה
 $('d').onclick = (e) => { const b = e.target.closest('button.ev'); if (b) openEditor({ id: Number(b.dataset.id) }); };
 
 // ---------- לחיצה ארוכה על אירוע ברשימה: תפריט עריכה / מחיקה / ביטול ----------
@@ -869,7 +880,9 @@ async function evMenu(id) {
   const m = document.createElement('div'); m.className = 'evmenu';
   m.innerHTML = `<div class="bk"></div><div class="card"><div class="mt">${esc(ev.title || '(ללא כותרת)')}</div><button data-a="edit">עריכה</button><button data-a="del" class="dng">מחיקה</button><button data-a="x">ביטול</button></div>`;
   document.body.appendChild(m);
+  let armed = false; m.addEventListener('pointerdown', () => (armed = true));
   m.onclick = async (e) => {
+    if (!armed) return;
     const b = e.target.closest('button'), a = b ? b.dataset.a : 'x';
     if (!b && !e.target.classList.contains('bk')) return;
     if (a === 'x') { m.remove(); return; }
