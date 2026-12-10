@@ -40,6 +40,6 @@
         });
       }).catch(function () { return 'error'; });
     };
-    window.__checkUpdate();
+    window.__checkUpdate(); // בגרסאות חדשות main.js מפנה את זה לערוץ החירום, והעדכון הרגיל בלחיצה
   });
 })();

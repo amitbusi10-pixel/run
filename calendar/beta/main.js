@@ -125,10 +125,21 @@ let mctx = null;
 const textW = (t) => { mctx = mctx || document.createElement('canvas').getContext('2d'); mctx.font = `500 ${9.5 * st.prefs.fs}px Rubik, sans-serif`; return mctx.measureText(t).width; };
 let cwCache = 0; // רוחב משבצת לא משתנה בזמן גרירה: מודדים פעם אחת, וזה חוסך עשרות מדידות בכל פריים
 const cellW = () => { if (cwCache) return cwCache; const c = document.querySelector('#g .c'); if (c && c.clientWidth) return (cwCache = c.clientWidth); return (window.innerWidth - 16 - 24) / 7; };
-const chipRoom = () => cellW() - 4 - 4 - 2;
+const chipRoom = () => cellW() - 4 - 4 - 4; // שוליים, ריפוד ועוד קצת מקום ביטחון
 function fitText(t, room = chipRoom()) { t = String(t); if (textW(t) <= room) return t; let r = t; while (r.length > 1 && textW(r) > room) r = r.slice(0, -1); return r.trimEnd(); }
-const holLabel = (t) => (textW(t) <= chipRoom() ? t : t.startsWith('ערב ') ? 'ערב חג' : /^(צום|תענית)/.test(t) ? 'צום' : fitText(t));
-const chipLabel = (title) => { const t = (tpls()[title] || {}).short; return fitText(t || title); };
+function fitWords(t) {
+  t = String(t); const room = chipRoom(); if (textW(t) <= room) return t;
+  let r = '';
+  for (const w of t.split(/\s+/)) { const n = r ? r + ' ' + w : w; if (textW(n) > room) break; r = n; }
+  return r || fitText(t, room);
+}
+const holLabel = (t) => (textW(t) <= chipRoom() ? t : t.startsWith('ערב ') ? 'ערב חג' : /^(צום|תענית)/.test(t) ? 'צום' : fitWords(t));
+const BAND_SHORT = { 'ראש השנה': 'ר״ה', 'יום כיפור': 'כיפור' };
+function bandLabel(name, cells) { // פס שנחתך לסוף שבוע יכול להיות צר: מקצרים לשם מוכר
+  const room = cells * (cellW() + 4) - 14; if (textW(name) <= room) return name;
+  return BAND_SHORT[name] && textW(BAND_SHORT[name]) <= room ? BAND_SHORT[name] : fitWords(name);
+}
+const chipLabel = (title) => { const t = (tpls()[title] || {}).short; return t ? fitText(t) : fitWords(title); };
 const PADPX = 4; // מרווח בתחתית המשבצת, שהפס התחתון לא ייגע בקצה
 const rhFor = (n) => HEADPX() + n * SLOTPX() + PADPX;
 const capFor = (rh) => Math.max(1, Math.floor((rh - PADPX - HEADPX()) / SLOTPX() + 0.02));
@@ -137,7 +148,7 @@ const capFor = (rh) => Math.max(1, Math.floor((rh - PADPX - HEADPX()) / SLOTPX()
 function cellHtml(c) {
   const dw = dow(c.y, c.m, c.d);
   const cls = ['c', st.prefs.scroll === 'swipe' && c.m !== st.m ? 'out' : '', dw === 5 ? 'f' : '', dw === 6 ? 's' : '', same(c, today) ? 'tod' : '', same(c, st.sel) ? 'sel' : ''].join(' ');
-  return `<div class="${cls}" data-k="${key(c.y, c.m, c.d)}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><span class="n">${c.d}</span>${st.prefs.heb ? `<span class="h">${hebLabel(c.y, c.m, c.d, c.d === 1)}</span>` : ''}<div class="chips"></div></div>`;
+  return `<div class="${cls}" data-k="${key(c.y, c.m, c.d)}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><span class="n">${c.d}</span>${st.prefs.heb ? ((l) => `<span class="h${l.length > 7 ? ' long' : ''}">${l}</span>`)(hebLabel(c.y, c.m, c.d, c.d === 1)) : ''}<div class="chips"></div></div>`;
 }
 function fillRow(row, cap) {
   const cells = [...row.querySelectorAll(':scope > .c')];
@@ -154,14 +165,14 @@ function fillRow(row, cap) {
   for (const s of segs) { let k = 0; while (used.some((u) => u.slot === k && !(u.b < s.a || u.a > s.b))) k++; s.slot = k; used.push(s); }
   let ov = row.querySelector(':scope > .bands');
   if (!ov) { ov = document.createElement('div'); ov.className = 'bands'; row.appendChild(ov); }
-  ov.innerHTML = segs.map((s) => `<i class="band" style="grid-column:${s.a + 1}/${s.b + 2};--k:${s.slot}">${esc(s.name)}</i>`).join('');
+  ov.innerHTML = segs.map((s) => `<i class="band" style="grid-column:${s.a + 1}/${s.b + 2};--k:${s.slot}">${esc(bandLabel(s.name, s.b - s.a + 1))}</i>`).join('');
   cells.forEach((el, i) => {
     const y = +el.dataset.y, mo = +el.dataset.mo, d = +el.dataset.d;
     const ph = segs.filter((s) => i >= s.a && i <= s.b).reduce((mx, s) => Math.max(mx, s.slot + 1), 0);
     // סדר: חגים של יום אחד, אחר כך ראש חודש, אחר כך האירועים שלי
     const items = [];
     for (const h of hs[i].filter((x) => !x.grp && x.type !== 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR[h.type] });
-    for (const h of hs[i].filter((x) => x.type === 'rc')) items.push({ t: h.short, c: TYPE_COLOR.rc });
+    for (const h of hs[i].filter((x) => x.type === 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR.rc });
     for (const e of byDay.get(key(y, mo, d)) || []) items.push({ t: chipLabel(e.title || '(ללא כותרת)'), c: e.color });
     const room = cap - ph;
     let shown, more = 0, corner = 0;
@@ -236,12 +247,14 @@ async function loadRange() {
 }
 
 // ---------- כותרת ----------
+// כותרת ארוכה מוקטנת במקום לרדת שורה, כדי ששום דבר במסך לא יזוז
+function fitTitle() { const h = $('title'); h.style.fontSize = ''; let px = parseFloat(getComputedStyle(h).fontSize); while (h.scrollWidth > h.clientWidth && px > 14) h.style.fontSize = --px + 'px'; }
 function renderHeader() {
   const v = st.view;
   let t, sub = '';
   if (v === 'year') t = String(st.y);
   else if (v === 'month') {
-    t = MONTHS[st.m - 1] + (st.y !== today.y ? ' ' + st.y : '');
+    t = MONTHS[st.m - 1];
     const a = hebDate(st.y, st.m, 1), b = hebDate(st.y, st.m, new Date(st.y, st.m, 0).getDate());
     sub = st.prefs.heb ? st.y + ' · ' + (a.month === b.month ? HE_MONTH[a.month] : HE_MONTH[a.month] + '–' + HE_MONTH[b.month]) + ' ' + hebYear(b.year) : String(st.y);
   } else if (v === 'week') {
@@ -249,7 +262,7 @@ function renderHeader() {
     t = s.m === e.m ? `${s.d}–${e.d} ${MONTHS[s.m - 1]}` : `${s.d}.${s.m} – ${e.d}.${e.m}`;
     sub = String(e.y);
   } else { t = `${st.sel.d} ${MONTHS[st.sel.m - 1]}`; sub = 'יום ' + DAYS[dow(st.sel.y, st.sel.m, st.sel.d)] + ' · ' + st.sel.y; }
-  $('title').textContent = t; $('sub').textContent = sub + (/^[0-9.]+$/.test(VERSION) ? ' · v' + VERSION : ''); $('todayNum').textContent = today.d;
+  $('title').textContent = t; fitTitle(); $('sub').textContent = sub + (/^[0-9.]+$/.test(VERSION) ? ' · v' + VERSION : ''); $('todayNum').textContent = today.d;
   $('dow').style.display = v === 'month' ? '' : 'none';
   $('d').style.display = v === 'month' ? '' : 'none';
 }
@@ -863,10 +876,41 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['יותר מקום לרשימת האירועים של היום', 'המסגרת של היום הנבחר מסודרת, מעל הפסים', 'גוררים את כל האזור שמתחת ללוח כדי להגדיל ולהקטין', 'כפתור "לבדוק אם יש עדכון" בהגדרות'];
+const NEWS = ['שם החודש תמיד בשורה אחת, וטקסט לא נחתך באמצע מילה', 'כשיש עדכון חדש קופצת הודעה, ולוחצים "לעדכן"', 'יותר מקום לרשימת האירועים של היום', 'המסגרת של היום הנבחר מסודרת, מעל הפסים', 'גוררים את כל האזור שמתחת ללוח כדי להגדיל ולהקטין', 'כפתור "לבדוק אם יש עדכון" בהגדרות'];
 function whatsNew() {
   const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
+}
+
+// ---------- עדכונים: כשיש גרסה חדשה מוצגת הודעה, וכל אחד לוחץ "לעדכן" מתי שנוח לו ----------
+const OTA_FILES = ['main.js', 'bridge.js', 'holidays.js', 'version.js', 'style.css'];
+const otaRoot = () => localStorage.getItem('otaTest') || SITE + (localStorage.getItem('otaBeta') ? 'beta/' : '');
+const otaState = () => { try { return JSON.parse(localStorage.getItem('ota') || '{}') || {}; } catch (e) { return {}; } };
+async function checkUpdate(manual) {
+  if (window.__WEBAPP) { if (manual) location.reload(); return; }
+  try {
+    const root = otaRoot(), m = await (await fetch(root + 'ota.json?' + Date.now(), { cache: 'no-store' })).json();
+    const mine = +(String(VERSION).split('.')[1] || 0);
+    if (!m || !(m.n > mine) || m.n === otaState().bad) { if (manual) toast('האפליקציה מעודכנת ✓'); return; }
+    showUpdate(m.n, root);
+  } catch (e) { if (manual) toast('לא הצלחתי לבדוק. יש אינטרנט?'); }
+}
+function showUpdate(n, root) {
+  document.querySelector('.upd')?.remove();
+  const el = document.createElement('div'); el.className = 'upd';
+  el.innerHTML = `<span>יש עדכון חדש 🎉<small>גרסה 1.${n}</small></span><button data-go>לעדכן</button><button data-no>אחר כך</button>`;
+  el.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-no')) { el.remove(); return; }
+    b.textContent = 'מעדכן…'; b.disabled = true;
+    try {
+      const texts = await Promise.all(OTA_FILES.map(async (f) => { const r = await fetch(root + f + '?' + n, { cache: 'no-store' }); if (!r.ok) throw new Error(f); return r.text(); }));
+      const files = {}; OTA_FILES.forEach((f, i) => (files[f] = texts[i]));
+      localStorage.setItem('ota', JSON.stringify({ n, files, pending: false, ok: false, bad: otaState().bad }));
+      location.reload();
+    } catch (err) { b.textContent = 'לעדכן'; b.disabled = false; toast('העדכון לא הצליח. נסה שוב'); }
+  };
+  document.body.appendChild(el);
 }
 
 // ---------- הגדרות ----------
@@ -923,18 +967,12 @@ function openSettings() {
   $('rowBk').onclick = async () => { await bkPush(true); openSettings(); };
   $('rowBkPull').onclick = async () => { if (!(await ask('לשחזר את ההגדרות והשמות מהגיבוי ביומן? מה שיש עכשיו יוחלף.', 'שחזור'))) return; if (await bkPull()) { toast('שוחזר מהיומן'); closeSheet(); render(); } else toast('לא נמצא גיבוי ביומן'); };
   $('rowAlerts').onclick = openAlerts;
-  $('updNow').onclick = async () => {
-    if (window.__WEBAPP || !window.__checkUpdate) { location.reload(); return; }
-    toast('בודק אם יש עדכון…');
-    const r = await window.__checkUpdate();
-    if (r === 'none') toast('האפליקציה מעודכנת ✓'); else if (r === 'error') toast('לא הצלחתי לבדוק. יש אינטרנט?');
-  };
+  $('updNow').onclick = () => { toast('בודק אם יש עדכון…'); checkUpdate(true); };
   let taps = 0; // 5 לחיצות על מספר הגרסה: מצב בדיקה (גרסאות חדשות לפני כולם)
   $('verLine').onclick = () => {
     if (++taps < 5) return; taps = 0;
     if (localStorage.getItem('otaBeta')) { localStorage.removeItem('otaBeta'); toast('מצב בדיקה כבוי'); } else { localStorage.setItem('otaBeta', '1'); toast('מצב בדיקה פעיל: עדכונים לבדיקה יגיעו אליך ראשון'); }
-    window.__checkUpdate && window.__checkUpdate();
-    openSettings();
+    openSettings(); checkUpdate(false);
   };
   $('rowBackup').onclick = doBackup;
   $('rowRestore').onclick = openRestore;
@@ -1068,6 +1106,9 @@ applyLook();
   await render();
   window.__otaOk && window.__otaOk(); // הגרסה עלתה תקין
   notesInit(); checkNative();
+  // מנגנון הטעינה הישן היה מעדכן לבד. מפנים אותו לערוץ ריק (שמור לתיקון חירום), ומכאן העדכון רק בלחיצה
+  if (cal.NATIVE) localStorage.setItem('otaBase', SITE + 'manual/');
+  checkUpdate(false);
   const lastVer = ls('lastVer', null);
   if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) whatsNew(); lsSet('lastVer', VERSION); }
   monthTip();
@@ -1083,6 +1124,6 @@ applyLook();
 })();
 window.addEventListener('resize', () => { if (st.view === 'month') render(false); });
 let lastCheck = Date.now();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 10 * 60000) { lastCheck = Date.now(); window.__checkUpdate && window.__checkUpdate(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkUpdate(false); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; const n = new Date(); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); render(); });
 window.__app = { st, setView, zoom };

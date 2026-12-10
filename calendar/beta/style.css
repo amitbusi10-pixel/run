@@ -254,3 +254,13 @@ header{padding:calc(var(--top) + 2px) 14px 0}
 footer{height:calc(50px + var(--bot));padding-top:3px}
 .add{padding:7px 22px}
 .add b{font-size:20px}
+.upd span small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.upd button{white-space:nowrap}
+
+/* שום טקסט לא יורד שורה ולא מזיז את המסך */
+.ttl h1{width:170px;min-width:170px;height:34px;line-height:34px;white-space:nowrap;overflow:hidden}
+.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.dow span,.dow div{white-space:nowrap}
+.c .h.long{font-size:calc(8.2px*var(--fs));letter-spacing:-.25px}
+.add span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day>.dt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
