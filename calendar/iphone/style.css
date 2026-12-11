@@ -281,3 +281,6 @@ footer{height:calc(50px + var(--bot));padding-top:3px}
 .dots{position:absolute;top:5px;left:3px;display:flex;flex-direction:column;gap:2px;z-index:4;pointer-events:none}
 .dots i{width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 1px #0004}
 .c.sel .dots{left:5px;top:6px}
+
+/* בזמן מעבר בין חודשים בגבהים שונים חותכים רק למעלה ולמטה */
+.grid.moving{clip-path:inset(0 -110% 0 -110%)}
