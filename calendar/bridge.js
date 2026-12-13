@@ -46,6 +46,19 @@ function demoInstances(start, end) {
   return out;
 }
 
+// ---------- יישומונים (אנדרואיד בלבד). בהתקנה ישנה בלי התמיכה זה פשוט לא קורה ----------
+let widgetCals = null;
+export function widgetCalendars(ids) {
+  const s = ids.join(',');
+  if (!NATIVE || s === widgetCals) return;
+  widgetCals = s;
+  try { Promise.resolve(plugin.setWidgetCalendars({ ids: s })).catch(() => {}); } catch (e) { /* התקנה ישנה */ }
+}
+export function onWidget(cb) {
+  if (!NATIVE) return;
+  try { Promise.resolve(plugin.addListener('widget', (r) => cb(r.action))).catch(() => {}); } catch (e) { /* התקנה ישנה */ }
+}
+
 export async function init() {
   if (NATIVE) { const r = await plugin.ensurePermission(); return r.granted; }
   demo.db = demoLoad();

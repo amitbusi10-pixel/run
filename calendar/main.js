@@ -322,7 +322,7 @@ function renderDayView() {
 
 // ---------- ציור ראשי ----------
 async function render(reload = true, dir = 0) {
-  if (reload) planSoon();
+  if (reload) { planSoon(); if (st.granted) cal.widgetCalendars(visibleCals().map((c) => c.id)); }
   indexEvents(); renderHeader(); renderDow();
   $('hdl').style.display = st.view === 'month' && st.prefs.scroll !== 'cont' ? '' : 'none';
   if (st.view === 'month') {
@@ -915,7 +915,7 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['בלוח מופיעות רק השורות של אותו חודש, ויש יותר מקום לרשימה', 'מעבר חלק בין חודשים'];
+const NEWS = ['יישומונים למסך הבית בגלקסי: היום, פס, רשימה וחודש (אחרי התקנת הקובץ החדש)'];
 function whatsNew() {
   const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
@@ -1172,6 +1172,15 @@ $('title').onclick = () => { // בחירת תצוגה מהירה
 };
 applyLook();
 
+// לחיצה על יישומון במסך הבית: קפיצה ליום שנלחץ, או אירוע חדש
+async function fromWidget(action) {
+  closeSheet();
+  const m = /^day-(\d{4})(\d\d)(\d\d)$/.exec(action || '');
+  const n = new Date(), d = m ? { y: +m[1], m: +m[2], d: +m[3] } : { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() };
+  st.sel = d; st.y = d.y; st.m = d.m; st.view = 'month';
+  await render();
+  if (action === 'new') openEditor({});
+}
 (async function start() {
   try { st.granted = await cal.init(); } catch (e) { st.granted = false; }
   if (!st.granted) toast('אין הרשאה ליומן. אפשר לאשר בהגדרות הטלפון, באפליקציות');
@@ -1184,6 +1193,7 @@ applyLook();
   await render();
   window.__otaOk && window.__otaOk(); // הגרסה עלתה תקין
   notesInit(); checkNative();
+  cal.onWidget(fromWidget);
   // מנגנון הטעינה הישן היה מעדכן לבד. מפנים אותו לערוץ ריק (שמור לתיקון חירום), ומכאן העדכון רק בלחיצה
   if (cal.NATIVE) localStorage.setItem('otaBase', SITE + 'manual/');
   checkUpdate(false);
