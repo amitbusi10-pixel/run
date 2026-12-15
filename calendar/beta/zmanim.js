@@ -91,6 +91,9 @@ export function dayMarks(y, m, d, opt) {
   const tf = fastOf(y, m, d), nf = fastOf(ny, nm, nd);
   if (opt.fa && tf && tf.key !== 'TB9') add('fs', 'תחילת ' + tf.name, 'fa', 'dawn');
   if (opt.fa && nf && nf.key === 'TB9') add('fs', 'תחילת הצום', 'fa', 'sunset');
+  // יום כיפור: הצום מתחיל בשקיעה של הערב ונגמר בצאת הכוכבים
+  const isYK = (a, b, c) => holidaysOf(a, b, c).some((h) => h.key === 'YK'), yk = isYK(y, m, d);
+  if (opt.fa && isYK(ny, nm, nd)) add('fs', 'תחילת צום כיפור', 'fa', 'sunset');
 
   // כניסה: ערב שבת או חג. לפני שקיעה כשהיום חול או יום שישי; אחרי צאת הכוכבים כשהיום כבר קדוש
   if (nSat || nYt) {
@@ -101,11 +104,12 @@ export function dayMarks(y, m, d, opt) {
     else if (show) add('nr', 'הדלקת נרות (אחרי צאת הכוכבים)', type, 'night');
   }
   // יציאה: סוף שבת או חג שאין אחריו יום קדוש
-  if (holy && !nSat && !nYt) {
+  if (holy && !nSat && !nYt && !(yk && opt.fa)) { // ביום כיפור סוף הצום מחליף את צאת החג
     const yt = isYomTov(y, m, d), sat = isSat(y, m, d);
     const type = yt && opt.ho ? 'ho' : 'sh';
     if ((sat && opt.sh) || (yt && opt.ho)) { add('out', 'צאת ' + (yt ? 'החג' : 'השבת'), type, 'night'); if (opt.rt) add('rt', 'צאת לפי רבנו תם', type, 'rt'); }
   }
   if (opt.fa && tf && !isSat(y, m, d)) add('fe', 'סוף ' + tf.name, 'fa', 'fastEnd');
+  if (opt.fa && yk) add('fe', 'סוף צום כיפור', 'fa', 'fastEnd');
   return out;
 }

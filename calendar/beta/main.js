@@ -58,16 +58,28 @@ const marksCache = new Map(); // חישוב שמש פעם אחת ליום, כד�
 const marksOf = (y, m, d) => { const k = y * 10000 + m * 100 + d; let r = marksCache.get(k); if (!r) marksCache.set(k, (r = dayMarks(y, m, d, zOpt()))); return r; };
 const Z_LABEL = { nr: 'נרות', in: 'כניסה', out: 'יציאה', fs: 'צום', fe: 'סוף', rt: 'ר״ת', par: '' };
 // שורות במשבצת: קודם השעה (שישי ושבת באותו גובה), ואחריה הפרשה. פרשה כפולה נשברת לשתי שורות
-const zTimes = (marks) => marks.filter((x) => !['rt', 'par', 'fs', 'fe'].includes(x.kind));
+const zTimes = (marks) => { const yk = marks.some((x) => x.kind === 'fs' && /כיפור/.test(x.text)); return marks.filter((x) => !['rt', 'par', 'fs', 'fe'].includes(x.kind) && !(yk && x.kind === 'in')); }; // ערב כיפור: במשבצת רק תחילת הצום, הנרות בכרטיס למטה
 // צום: השעות בתחתית המשבצת, כמו הפרשה, ובקטן המילה "צום" שיבינו על מה השעות
 const fastFoot = (marks) => {
   const fs = marks.find((x) => x.kind === 'fs'), fe = marks.find((x) => x.kind === 'fe');
   if (!fs && !fe) return '';
-  const t = fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : fe ? 'עד ' + fe.t : 'מ־' + fs.t;
-  return `<i class="zl z-fast lbl">צום</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
+  // כותרת קטנה שאומרת מה השעה: "צום" (מתחיל ונגמר באותו יום), "תחילת צום" (ערב) או "סוף צום" (בסוף הצום)
+  const t = fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : (fe || fs).t, lbl = fs && fe ? 'צום' : fe ? 'סוף צום' : 'תחילת צום';
+  return `<i class="zl z-fast lbl">${lbl}</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
+};
+// אין מקום לשתי שורות: שורה אחת קטנה, "צום מ־18:38" או "צום עד 19:04"
+const fastOne = (marks) => {
+  const fs = marks.find((x) => x.kind === 'fs'), fe = marks.find((x) => x.kind === 'fe');
+  const t = fs && fe ? 'צום \u2066' + fs.t + '–' + fe.t + '\u2069' : fe ? 'צום עד \u2066' + fe.t + '\u2069' : 'צום מ־\u2066' + fs.t + '\u2069';
+  const w = cellW() - 4, f = fitPx(t, 9.5 * st.prefs.fs, w);
+  if (f >= 7.5) return `<i class="zl z-fast" style="font-size:${f}px">${t}</i>`;
+  const t1 = t.replace(/^צום (עד |מ־)/, 'צום '), f1 = fitPx(t1, 9.5 * st.prefs.fs, w); // קצר יותר: "צום 18:38"
+  if (f1 >= 7.5) return `<i class="zl z-fast" style="font-size:${f1}px">${t1}</i>`;
+  const t2 = t.replace(/^צום (עד |מ־)?/, ''); // מסך צר מאוד: רק השעות
+  return `<i class="zl z-fast" style="font-size:${fitPx(t2, 9.5 * st.prefs.fs, w)}px">${t2}</i>`;
 };
 const zPars = (marks) => marks.filter((x) => x.kind === 'par').flatMap((x) => x.text.split('־'));
-const zTimeHtml = (x) => x.kind === 'fast' ? `<i class="zl z-fast" style="font-size:${fitPx(x.t, 8.5 * st.prefs.fs, cellW() - 4)}px">${x.t}</i>` : `<i class="zl z-${x.kind} s-${st.prefs.zStyle}"${st.prefs.zStyle === 'words' ? ` style="font-size:${fitPx(Z_LABEL[x.kind] + ' ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"` : ''}>${st.prefs.zStyle === 'words' ? `<b>${Z_LABEL[x.kind]}</b> ` : ''}${x.t}</i>`;
+const zTimeHtml = (x) => false ? `<i class="zl z-${x.kind} s-${st.prefs.zStyle}" style="font-size:${fitPx('נרות ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"><small style="font-size:.78em;opacity:.8">נרות</small> ${x.t}</i>` : x.kind === 'fast' ? `<i class="zl z-fast" style="font-size:${fitPx(x.t, 8.5 * st.prefs.fs, cellW() - 4)}px">${x.t}</i>` : `<i class="zl z-${x.kind} s-${st.prefs.zStyle}"${st.prefs.zStyle === 'words' ? ` style="font-size:${fitPx(Z_LABEL[x.kind] + ' ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"` : ''}>${st.prefs.zStyle === 'words' ? `<b>${Z_LABEL[x.kind]}</b> ` : ''}${x.t}</i>`;
 // שם ארוך מוקטן בדיוק עד שנכנס ברוחב המשבצת
 const fitPx = (t, base, room) => Math.min(base, (base * room) / (textW(t) * 1.14 * (base / (9.5 * st.prefs.fs)))).toFixed(1);
 const parHtml = (t) => `<i class="zl z-par" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${esc(t)}</i>`;
@@ -94,18 +106,20 @@ function zRowsHtml(y, m, d) {
   const w = dow(y, m, d), one = (list, k) => list.find((x) => x.kind === k);
   if (w === 5 || w === 6) {
     const fri = w === 5 ? marks : nextDay(y, m, d, -1), sat = w === 6 ? marks : nextDay(y, m, d, 1);
-    const par = one(sat, 'par'), inn = one(fri, 'in'), out = one(sat, 'out'), rt = one(sat, 'rt');
-    if (par || inn || out) {
-      const cols = [inn && ['in', 'כניסה', inn.t], out && ['out', 'יציאה', out.t], rt && ['rt', 'ר״ת', rt.t]].filter(Boolean);
+    const par = one(sat, 'par'), inn = one(fri, 'in'), out = one(sat, 'out'), rt = one(sat, 'rt'), nr = one(marks, 'nr');
+    if (par || inn || out || nr) {
+      const cols = [inn && ['in', 'כניסה', inn.t], nr && ['nr', 'הדלקת נרות', nr.t], out && ['out', 'יציאה', out.t], rt && ['rt', 'ר״ת', rt.t]].filter(Boolean);
       html += zCard('shabbat', par ? 'שבת פרשת ' + par.text : 'שבת', cols, (inn || out || {}).city);
-      marks = marks.filter((x) => x.kind !== 'par' && x !== inn && x !== out && x !== rt);
+      marks = marks.filter((x) => x.kind !== 'par' && x !== inn && x !== out && x !== rt && x !== nr);
     }
   }
   const fe = one(marks, 'fe'), fs = one(marks, 'fs') || (fe && one(nextDay(y, m, d, -1), 'fs')); // תשעה באב מתחיל בערב שלפני
   if (fs || fe) {
     const title = fe ? fe.text.replace(/^סוף /, '') : fs.text.replace(/^תחילת /, '');
-    html += zCard('fast', title, [fs && ['fs', 'תחילה', fs.t], fe && ['fe', 'סוף', fe.t]].filter(Boolean), (fe || fs).city);
-    marks = marks.filter((x) => x.kind !== 'fs' && x.kind !== 'fe');
+    // יום כיפור: גם הדלקת נרות (לפי העיר של חג או שבת, שיכולה להיות אחרת מעיר הצום)
+    const cn = /כיפור/.test(title) ? (one(marks, 'in') || one(nextDay(y, m, d, -1), 'in')) : null, fc = (fe || fs).city;
+    html += zCard('fast', title, [cn && ['in', 'נרות' + (cn.city && cn.city !== fc ? ' (' + cn.city + ')' : ''), cn.t], fs && ['fs', 'תחילה', fs.t], fe && ['fe', 'סוף', fe.t]].filter(Boolean), fc);
+    marks = marks.filter((x) => x.kind !== 'fs' && x.kind !== 'fe' && x !== cn);
   }
   return html + marks.map(zRow).join('');
 }
@@ -229,7 +243,7 @@ const rhFor = (n) => HEADPX() + n * SLOTPX() + FOOTPX() + PADPX;
 // חמש מדרגות: ארבע במרווחים שווים עד הגובה שעוד משאיר ברשימת היום מקום נוח לשני אירועים, והחמישית ממלאת את המסך
 const PANEL_MIN = 150;
 const levels = () => {
-  const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))), W = (mv.weeks || []).length || 5;
+  const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))), W = 6; // לפי שש שורות: אותו גובה משבצת בכל החודשים, ולכן המעבר בין חודשים חלק
   const mid = Math.max(lo, Math.min(hi - 6, Math.floor((availGridHeight() - 6 - PANEL_MIN) / W) - 4));
   return [0, 1, 2, 3].map((i) => Math.round(lo + ((mid - lo) * i) / 3)).concat(hi);
 };
@@ -266,7 +280,7 @@ function fillRow(row) {
   // כל חג הוא פס; חג (או ראש חודש) של כמה ימים הוא פס אחד רצוף
   const segs = [], open = {};
   cells.forEach((el, i) => {
-    const here = hs[i].filter((h) => h.type !== 'rc' && !(h.type === 'fast' && st.prefs.zFast)).map((h) => {
+    const here = hs[i].filter((h) => h.type !== 'rc' && !((h.type === 'fast' || h.key === 'YK' || h.key === 'EYK') && st.prefs.zFast)).map((h) => {
       const rc = h.type === 'rc', multi = h.grp || (rc && h.name.includes('מתוך 2'));
       return { id: multi ? h.grp || h.short : i + h.short, rc, name: h.grp ? h.grpName : rc ? h.short.replace('ר״ח', 'ראש חודש') : h.name, short: h.short, c: h.grp ? TYPE_COLOR.hol : TYPE_COLOR[h.type] };
     });
@@ -290,7 +304,8 @@ function fillRow(row) {
     return { marks, under: zTimes(marks).length + (st.prefs.parPos === 'bottom' ? 0 : zPars(marks).length), below: (st.prefs.parPos === 'bottom' ? zPars(marks).length : 0) + (marks.some((x) => x.kind === 'fs' || x.kind === 'fe') ? 2 : 0) };
   });
   // זמני שבת וצום תמיד ראשונים בראש המשבצת; חגים וראש חודש מתחתם. אין מקום: קודם נופלת הפרשה, ואז השעות
-  const hrsN = Math.max(0, ...times.map((t) => zTimes(t.marks).length)), allN = Math.max(0, ...times.map((t) => t.under));
+  const fN = (t) => (t.marks.some((x) => x.kind === 'fs' || x.kind === 'fe') ? 1 : 0); // שורה לשעת צום, למקרה שאין מקום לה למטה
+  const hrsN = Math.max(0, ...times.map((t) => zTimes(t.marks).length + fN(t))), allN = Math.max(0, ...times.map((t) => t.under + fN(t)));
   const tlN = rh >= base + allN * line + rows * step0 ? allN : rh >= base + hrsN * line + rows * step0 ? hrsN : rh >= base + hrsN * line + 2 ? hrsN : 0, tl = tlN * line;
   const thin = hsty === 'line' || base + tl + rows * step0 > rh, step = thin ? Math.max(2, Math.min(5, Math.floor((rh - base - tl - 1) / Math.max(1, rows)))) : step0;
   let ov = row.querySelector(':scope > .bands');
@@ -301,13 +316,15 @@ function fillRow(row) {
     const hrsI = zTimes(marks).length, ownN = tlN >= under ? under : tlN >= hrsI ? hrsI : 0;
     const bandH = depth[i] ? tl + depth[i] * step : ownN * line; // בלי חג: האירועים צמודים למספר ולשעות של אותו יום
     const fits = tlN >= under && rh >= base + bandH + below * line;
-    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = fits ? below * line : 0;
+    const oneLn = !fits && marks.some((x) => x.kind === 'fs' || x.kind === 'fe') && rh >= base + bandH + line + 2;
+    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = fits ? below * line : oneLn ? line : 0;
     const zm = el.querySelector('.zm');
     // אין מקום גם לפרשה: נשארות השעות בלבד, כדי שיום שישי ושבת ייראו אותו דבר
     const hours = zTimes(marks), onlyHours = !fits && hours.length && tlN >= hours.length;
     zm.style.marginTop = '';
     zm.innerHTML = fits ? zCellHtml(marks) : onlyHours ? hours.map(zTimeHtml).join('') : '';
-    el.querySelector('.foot').innerHTML = fits ? (st.prefs.parPos === 'bottom' ? zPars(marks).map(parHtml).join('') : '') + fastFoot(marks) : '';
+    if (!fits && !oneLn && depth[i] && tlN > hrsI && marks.some((x) => x.kind === 'fs' || x.kind === 'fe')) zm.innerHTML += fastOne(marks); // בשורה הפנויה למעלה, כשאין מקום למטה
+    el.querySelector('.foot').innerHTML = fits ? (st.prefs.parPos === 'bottom' ? zPars(marks).map(parHtml).join('') : '') + fastFoot(marks) : oneLn ? fastOne(marks) : '';
     el.querySelector(':scope > .dots')?.remove(); el.querySelector(':scope > .mk')?.remove();
     const items = (byDay.get(key(y, mo, d)) || []).map((e) => ({ ...chipFit(e.title || '(ללא כותרת)'), c: e.color, done: isDone(e) }));
     const plan = cellPlan(items.length, rh - top - foot - 1);
@@ -362,9 +379,7 @@ function buildMonth(centerOnMonth) {
     const gh = g.clientHeight || 500;
     setRh(Math.max(60, Math.floor((gh - 6) / 5) - 4), weeks.length);
   } else {
-    const avail = availGridHeight(), H = HEADPX(), S = SLOTPX();
-    const fit = (space, rows = 6) => Math.max(1, ((space - 6) / rows - 4 - PADPX - FOOTPX() - H) / S); // מחשבים תמיד לפי 6 שורות, כדי שגודל המשבצת יהיה זהה בכל החודשים
-    mv.nmax = fit(avail, weeks.length); // עד הסוף: הלוח ממלא את כל המסך, גם בחודש של 5 שורות
+    mv.nmax = nmaxFor(weeks.length); // עד הסוף: הלוח ממלא את כל המסך, גם בחודש של 5 שורות
     setRh(levels()[curLevel()], weeks.length);
   }
   g.innerHTML = weeks.map((w) => `<div class="wk">${Array.from({ length: 7 }, (_, i) => cellHtml(addDays(w.y, w.m, w.d, i))).join('')}</div>`).join('');
@@ -529,7 +544,7 @@ function dayItemsHtml(y, m, d) {
   let html = '';
   const fastShown = card.includes('zcard fast');
   html += card;
-  for (const x of [...hs].sort((x, z) => (x.type === 'rc') - (z.type === 'rc')).filter((h) => !(fastShown && h.type === 'fast'))) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
+  for (const x of [...hs].sort((x, z) => (x.type === 'rc') - (z.type === 'rc')).filter((h) => !(fastShown && (h.type === 'fast' || h.key === 'YK')))) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
   for (const e of list) html += `<button class="ev${isDone(e) ? ' done' : ''}" data-id="${e.id}"><i style="background:${e.color}"></i><div class="evx"><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}${ls('attIds', []).includes(e.id) ? ' · 📎' : ''}</div></div>${e.location && on('cWaze') ? `<span class="evnav" data-go="${esc(e.location)}" role="button" aria-label="ניווט ב-Waze">${ic('waze')}</span>` : ''}<span class="evok" data-done="${doneKey(e)}" role="button" aria-label="סימון בוצע">✓</span></button>`;
   return html || '<div class="none">אין אירועים ביום הזה</div>';
 }
@@ -668,13 +683,19 @@ $('g').addEventListener('scroll', () => {
 }, { passive: true });
 
 // ---------- החלקה בין חודשים: הדף זז עם האצבע ורואים את החודש השכן ----------
+const nmaxFor = (rows) => Math.max(1, ((availGridHeight() - 6) / rows - 4 - PADPX - FOOTPX() - HEADPX()) / SLOTPX());
 function monthPane(n) {
   let m = st.m + n, y = st.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
   const sy = st.y, sm = st.m, sel = st.sel; st.y = y; st.m = m; st.sel = { y, m, d: Math.min(sel.d, new Date(y, m, 0).getDate()) };
   const p = document.createElement('div'); p.className = 'pane';
-  const rows = monthRows(y, m); p.dataset.h = gridH(rows.length);
+  const rows = monthRows(y, m);
+  // לכל חודש הגובה שלו (5 או 6 שורות): החלונית נבנית כבר בגודל הסופי, אז אין קפיצה בסוף המעבר
+  const sv = { rh: mv.rh, stride: mv.stride, nmax: mv.nmax, weeks: mv.weeks };
+  mv.weeks = rows; mv.nmax = nmaxFor(rows.length); mv.rh = levels()[curLevel()]; mv.stride = mv.rh + 4;
+  p.dataset.h = gridH(rows.length); p.style.setProperty('--rh', mv.rh + 'px');
   p.innerHTML = rows.map((w) => `<div class="wk">${Array.from({ length: 7 }, (_, i) => cellHtml(addDays(w.y, w.m, w.d, i))).join('')}</div>`).join('');
   fillAll(p, capFor(mv.rh));
+  Object.assign(mv, sv);
   st.y = sy; st.m = sm; st.sel = sel;
   p.style.left = n > 0 ? '-100%' : '100%';
   return p;
@@ -923,11 +944,11 @@ async function openEditor(opt) {
     <div class="row stack" ${window.__WEBAPP ? 'hidden' : ''}><label>התראה</label><select id="fAl">${alertOpts.map(([v, t]) => `<option value="${v}" ${v === alert0 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="row stack"><label>חזרה</label><select id="fRep">${repOpts.map(([v, t]) => `<option value="${esc(v)}" ${v === ev.rrule ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     </div>
-    <div class="row stack"><label>מיקום</label><textarea id="fLoc" rows="2" placeholder="כתובת או קישור מ-Waze">${esc(ev.location)}</textarea></div>
+    <div class="row stack"><label>מיקום</label><textarea id="fLoc" rows="2" enterkeyhint="enter" placeholder="כתובת או קישור מ-Waze">${esc(ev.location)}</textarea></div>
     ${navTiles()}
     <div class="navt wrap" id="fJoin"></div>
     ${writable.length > 1 && !opt.id ? `<div class="row"><label>יומן</label><select id="fCal">${[...writable].sort((x, z) => (z === home) - (x === home)).map((c) => `<option value="${c.id}" ${c.id === ev.calendarId ? 'selected' : ''}>${esc(calName(c, home))}</option>`).join('')}</select></div><div class="hint where" id="fWhere"></div>` : `<input type="hidden" id="fCal" value="${ev.calendarId ?? ''}">`}
-    <div class="row stack notes"><label>הערות</label><textarea id="fNote" placeholder="כתוב כאן…">${esc(ev.notes)}</textarea>
+    <div class="row stack notes"><label>הערות</label><textarea id="fNote" enterkeyhint="enter" placeholder="כתוב כאן…">${esc(ev.notes)}</textarea>
       <div class="thumbs" id="attBox"></div>
       <button type="button" class="attAdd" id="attAdd">📎 צירוף תמונה</button>
       <input type="file" id="attFile" accept="image/*" multiple hidden>
@@ -1006,7 +1027,6 @@ async function openEditor(opt) {
       box.onclick = (e) => { const r = e.target.closest('[data-n]'); if (r) applyTpl(r.dataset.n, T[r.dataset.n]); };
     });
   }
-  q('fLoc').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
   $('sheet').querySelectorAll('.navt [data-nav]').forEach((b) => (b.onclick = () => goNav(b.dataset.nav, q('fLoc').value)));
   const drawJoin = () => { const b = q('fJoin'); b.innerHTML = joinTiles([q('fTitle').value, q('fLoc').value, q('fNote').value].join(' ')); b.hidden = !b.innerHTML; b.querySelectorAll('[data-join]').forEach((x) => (x.onclick = () => openLink(x.dataset.join))); };
   ['fTitle', 'fLoc', 'fNote'].forEach((f) => q(f).addEventListener('input', drawJoin)); drawJoin();
@@ -1270,7 +1290,7 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['סדר קבוע בכל יום: חגים למעלה בפס רצוף, ראש חודש מתחתם, ואז האירועים שלך', 'ראש חודש וחגים מסומנים פעם אחת בלבד', 'ראש חודש של יומיים מוצג כפס אחד', 'מסך "היומנים שלי" מסודר: העיקריים למעלה והשאר מקופלים', 'זמני שבת, חג וצום בלוח (מדליקים בהגדרות), וכרטיס שבת עם הפרשה', 'גוררים את הפס שמתחת ללוח בארבעה גבהים; כל משבצת מציגה מה שנכנס בה', 'גוון לבן ושלושה גדלי כתב', '"היומנים שלי" מסודר בקבוצות, והסבר ליומן משותף', 'הלוח מופיע ב"הוספה ליומן" של אתרים ואפליקציות', 'התראה אחת לאירוע (שעה לפני) ולא שתיים'];
+const NEWS = ['זמני כניסת ויציאת שבת תמיד ראשונים במשבצת, והחגים מתחתם', 'ר״ח מסומן בתג קטן ליד המספר', 'בהגדרות: "איך חגים נראים בלוח" (פס, טקסט או קו)', 'שעות הצום בתחתית המשבצת, עם הכיתוב "תחילת צום" או "סוף צום"', 'צום יום כיפור מסומן עכשיו כמו שאר הצומות', 'חמש מדרגות גובה בגרירת הפס שמתחת ללוח', 'ביום בלי חג, האירועים צמודים למספר', 'כרטיס שבת וצום קטן יותר ברשימת היום, ובו גם הדלקת נרות אחרי צאת הכוכבים', 'מעבר בין חודשים חלק, בלי קפיצה בגובה הלוח', 'במיקום של אירוע, מקש ירידת השורה במקלדת יורד שורה', 'תוקן חיתוך טקסט במסכים צרים ובכתב גדול'];
 function whatsNew() {
   const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
