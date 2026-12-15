@@ -29,7 +29,7 @@ const st = {
   calVis: ls('calVis', {}), mainAcct: ls('mainAcct', null),
 };
 const savePrefs = () => lsSet('prefs', st.prefs);
-function loadPrefs(raw) { if (raw && Object.keys(raw).length && (raw.v || 0) < 3) { raw = { ...raw, scroll: 'swipe' }; } const p = { ...DEFAULTS, ...raw, v: 3 }; p.fs = p.fs < 0.95 ? 0.9 : p.fs > 1.05 ? 1.18 : 1; /* שלושה גדלים */ if (!p.n1) { if (p.nBefore === '1440,60') p.nBefore = '60'; p.n1 = true; } localStorage.setItem('prefs', JSON.stringify(p)); return p; }
+function loadPrefs(raw) { if (raw && Object.keys(raw).length && (raw.v || 0) < 3) { raw = { ...raw, scroll: 'swipe' }; } const p = { ...DEFAULTS, ...raw, v: 3 }; p.fs = p.fs < 0.95 ? 0.9 : p.fs > 1.05 ? 1.18 : 1; /* שלושה גדלים */ if (!p.n1) { if (p.nBefore === '1440,60') p.nBefore = '60'; p.n1 = true; } if (!p.lv5) { if (typeof p.lvl === 'number') p.lvl = [0, 1, 2, 4][p.lvl] ?? 2; p.lv5 = true; } /* חמש מדרגות גובה */ localStorage.setItem('prefs', JSON.stringify(p)); return p; }
 const key = (y, m, d) => y * 10000 + m * 100 + d;
 const utc = (y, m, d) => Date.UTC(y, m - 1, d);
 const addDays = (y, m, d, n) => { const t = new Date(Date.UTC(y, m - 1, d + n)); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; };
@@ -58,10 +58,13 @@ const marksCache = new Map(); // חישוב שמש פעם אחת ליום, כד�
 const marksOf = (y, m, d) => { const k = y * 10000 + m * 100 + d; let r = marksCache.get(k); if (!r) marksCache.set(k, (r = dayMarks(y, m, d, zOpt()))); return r; };
 const Z_LABEL = { nr: 'נרות', in: 'כניסה', out: 'יציאה', fs: 'צום', fe: 'סוף', rt: 'ר״ת', par: '' };
 // שורות במשבצת: קודם השעה (שישי ושבת באותו גובה), ואחריה הפרשה. פרשה כפולה נשברת לשתי שורות
-const zTimes = (marks) => {
-  const r = marks.filter((x) => !['rt', 'par', 'fs', 'fe'].includes(x.kind)), fs = marks.find((x) => x.kind === 'fs'), fe = marks.find((x) => x.kind === 'fe');
-  if (fs || fe) r.push({ kind: 'fast', t: fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : fe ? 'עד ' + fe.t : 'מ־' + fs.t }); // צום: רק השעות, בשורה אחת קטנה
-  return r;
+const zTimes = (marks) => marks.filter((x) => !['rt', 'par', 'fs', 'fe'].includes(x.kind));
+// צום: השעות בתחתית המשבצת, כמו הפרשה, ובקטן המילה "צום" שיבינו על מה השעות
+const fastFoot = (marks) => {
+  const fs = marks.find((x) => x.kind === 'fs'), fe = marks.find((x) => x.kind === 'fe');
+  if (!fs && !fe) return '';
+  const t = fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : fe ? 'עד ' + fe.t : 'מ־' + fs.t;
+  return `<i class="zl z-fast lbl">צום</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
 };
 const zPars = (marks) => marks.filter((x) => x.kind === 'par').flatMap((x) => x.text.split('־'));
 const zTimeHtml = (x) => x.kind === 'fast' ? `<i class="zl z-fast" style="font-size:${fitPx(x.t, 8.5 * st.prefs.fs, cellW() - 4)}px">${x.t}</i>` : `<i class="zl z-${x.kind} s-${st.prefs.zStyle}"${st.prefs.zStyle === 'words' ? ` style="font-size:${fitPx(Z_LABEL[x.kind] + ' ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"` : ''}>${st.prefs.zStyle === 'words' ? `<b>${Z_LABEL[x.kind]}</b> ` : ''}${x.t}</i>`;
@@ -223,8 +226,14 @@ function chipFit(title) {
 const PADPX = 4; // מרווח בתחתית המשבצת, שהפס התחתון לא ייגע בקצה
 const rhFor = (n) => HEADPX() + n * SLOTPX() + FOOTPX() + PADPX;
 // ארבעה גבהים קבועים: מנקודות ופס אחד ועד מילוי המסך, במרווחים שווים
-const levels = () => { const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))); return [0, 1, 2, 3].map((i) => Math.round(lo + ((hi - lo) * i) / 3)); };
-const curLevel = () => { const v = st.prefs.lvl; return v >= 0 && v <= 3 ? v : 2; };
+// חמש מדרגות: ארבע במרווחים שווים עד הגובה שעוד משאיר ברשימת היום מקום נוח לשני אירועים, והחמישית ממלאת את המסך
+const PANEL_MIN = 150;
+const levels = () => {
+  const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))), W = (mv.weeks || []).length || 5;
+  const mid = Math.max(lo, Math.min(hi - 6, Math.floor((availGridHeight() - 6 - PANEL_MIN) / W) - 4));
+  return [0, 1, 2, 3].map((i) => Math.round(lo + ((mid - lo) * i) / 3)).concat(hi);
+};
+const curLevel = () => { const v = st.prefs.lvl; return v >= 0 && v <= 4 ? v : 2; };
 const capFor = (rh) => Math.max(0, Math.floor((rh - PADPX - FOOTPX() - HEADPX()) / SLOTPX() + 0.02));
 
 // ---------- ציור משותף: תא יום ושורת שבוע ----------
@@ -278,26 +287,27 @@ function fillRow(row) {
   const depth = cells.map((el, i) => segs.reduce((mx, x) => (i >= x.a && i <= x.b ? Math.max(mx, x.slot + 1) : mx), 0));
   const times = cells.map((el) => {
     const marks = marksOf(+el.dataset.y, +el.dataset.mo, +el.dataset.d);
-    return { marks, under: zTimes(marks).length + (st.prefs.parPos === 'bottom' ? 0 : zPars(marks).length), below: st.prefs.parPos === 'bottom' ? zPars(marks).length : 0 };
+    return { marks, under: zTimes(marks).length + (st.prefs.parPos === 'bottom' ? 0 : zPars(marks).length), below: (st.prefs.parPos === 'bottom' ? zPars(marks).length : 0) + (marks.some((x) => x.kind === 'fs' || x.kind === 'fe') ? 2 : 0) };
   });
   // זמני שבת וצום תמיד ראשונים בראש המשבצת; חגים וראש חודש מתחתם. אין מקום: קודם נופלת הפרשה, ואז השעות
   const hrsN = Math.max(0, ...times.map((t) => zTimes(t.marks).length)), allN = Math.max(0, ...times.map((t) => t.under));
-  const tlN = rh >= base + allN * line + rows * step0 ? allN : rh >= base + hrsN * line + rows * step0 ? hrsN : rh >= base + hrsN * line + rows * 5 + 8 ? hrsN : 0, tl = tlN * line;
-  const thin = hsty === 'line' || base + tl + rows * step0 > rh, step = thin ? 5 : step0;
+  const tlN = rh >= base + allN * line + rows * step0 ? allN : rh >= base + hrsN * line + rows * step0 ? hrsN : rh >= base + hrsN * line + 2 ? hrsN : 0, tl = tlN * line;
+  const thin = hsty === 'line' || base + tl + rows * step0 > rh, step = thin ? Math.max(2, Math.min(5, Math.floor((rh - base - tl - 1) / Math.max(1, rows)))) : step0;
   let ov = row.querySelector(':scope > .bands');
   if (!ov) { ov = document.createElement('div'); ov.className = 'bands'; row.appendChild(ov); }
   ov.innerHTML = segs.map((x) => `<i class="band${thin ? ' thin' : ''}${hsty === 'text' && !thin ? ' txt' : ''}${x.rc ? ' rc' : ''}" style="--bc:${x.c};grid-column:${x.a + 1}/${x.b + 2};margin-top:${base + tl + x.slot * step + 1}px;background:${x.c}">${thin ? '' : esc(x.b > x.a ? bandLabel(x.name, x.b - x.a + 1) : holLabel(x.short))}</i>`).join('');
   cells.forEach((el, i) => {
     const y = +el.dataset.y, mo = +el.dataset.mo, d = +el.dataset.d, { marks, under, below } = times[i];
-    const bandH = tl + depth[i] * step;
+    const hrsI = zTimes(marks).length, ownN = tlN >= under ? under : tlN >= hrsI ? hrsI : 0;
+    const bandH = depth[i] ? tl + depth[i] * step : ownN * line; // בלי חג: האירועים צמודים למספר ולשעות של אותו יום
     const fits = tlN >= under && rh >= base + bandH + below * line;
-    const top = base + bandH, foot = fits ? below * line : 0;
+    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = fits ? below * line : 0;
     const zm = el.querySelector('.zm');
     // אין מקום גם לפרשה: נשארות השעות בלבד, כדי שיום שישי ושבת ייראו אותו דבר
     const hours = zTimes(marks), onlyHours = !fits && hours.length && tlN >= hours.length;
     zm.style.marginTop = '';
     zm.innerHTML = fits ? zCellHtml(marks) : onlyHours ? hours.map(zTimeHtml).join('') : '';
-    el.querySelector('.foot').innerHTML = fits && st.prefs.parPos === 'bottom' ? zPars(marks).map(parHtml).join('') : '';
+    el.querySelector('.foot').innerHTML = fits ? (st.prefs.parPos === 'bottom' ? zPars(marks).map(parHtml).join('') : '') + fastFoot(marks) : '';
     el.querySelector(':scope > .dots')?.remove(); el.querySelector(':scope > .mk')?.remove();
     const items = (byDay.get(key(y, mo, d)) || []).map((e) => ({ ...chipFit(e.title || '(ללא כותרת)'), c: e.color, done: isDone(e) }));
     const plan = cellPlan(items.length, rh - top - foot - 1);
@@ -814,9 +824,9 @@ function monthPane(n) {
     if (!moved) { $('g').classList.remove('sizing'); return; }
     const L = levels(), flick = e.timeStamp - lastT < 90 && Math.abs(speed) > 0.35 ? Math.sign(speed) : 0; // תנועה מהירה ממשיכה למדרגה הבאה
     let n = L.reduce((best, v, i) => (Math.abs(v - mv.rh) < Math.abs(L[best] - mv.rh) ? i : best), 0);
-    if (flick > 0 && L[n] < mv.rh + 1) n = Math.min(3, n + 1);
+    if (flick > 0 && L[n] < mv.rh + 1) n = Math.min(4, n + 1);
     if (flick < 0 && L[n] > mv.rh - 1) n = Math.max(0, n - 1);
-    if (n === lv0 && Math.abs(dy) > 25) n = Math.max(0, Math.min(3, lv0 + Math.sign(dy))); // גם משיכה קצרה מזיזה מדרגה
+    if (n === lv0 && Math.abs(dy) > 25) n = Math.max(0, Math.min(4, lv0 + Math.sign(dy))); // גם משיכה קצרה מזיזה מדרגה
     $('g').classList.add('snap'); settle(n);
     st.prefs.lvl = n; delete st.prefs.slots2; savePrefs();
     done = setTimeout(() => $('g').classList.remove('sizing', 'snap'), 200);
@@ -1687,6 +1697,6 @@ let lastCheck = Date.now();
 setInterval(() => { if (!document.hidden) checkUpdate(false); }, 30 * 60000); // גם כשהאפליקציה נשארת פתוחה
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkUpdate(false); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; const n = new Date(); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); render(); });
-window.__app = { st, setView, zoom, fromIncoming, step, render };
+window.__app = { levels, st, setView, zoom, fromIncoming, step, render };
 // אחרי שהגופן נטען מציירים שוב, כדי שהמדידה של הטקסט תהיה זהה בכל ציור
 if (document.fonts) document.fonts.ready.then(() => twCache.clear()).then(() => { if (st.view === 'month') render(false); });
