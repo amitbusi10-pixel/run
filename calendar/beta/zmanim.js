@@ -51,8 +51,9 @@ const fmtUp = (ms) => clock.format(new Date(Math.ceil(ms / 60000) * 60000)); // 
 
 export const SEA = 90.833;
 export const HAVDALAH = 98.5; // צאת שבת וחג: השמש 8.5 מעלות מתחת לאופק
-export const FAST_END = 96.45; // סוף צום קל
-export const DAWN = 106.9; // עלות השחר (תחילת צום): 16.9 מעלות
+export const FAST_END = 95.5; // סוף צום קל: כ-24 דקות אחרי שקיעה, כמו אתר ישיבה (נבדק מול Hebcal ו-2net: הם מוקדמים ב-5 עד 9 דקות)
+export const FAST_END9 = 96.45; // תשעה באב: כמו אתר ישיבה ו-Hebcal (20:12 מול 20:11 בירושלים, 23.7.2026)
+export const DAWN = 106.1; // עלות השחר (תחילת צום): 16.1 מעלות, כמו Hebcal ו-2net
 
 // city = [lat, lon, elev, mins]
 export function zmanim(y, m, d, city) {
@@ -65,6 +66,7 @@ export function zmanim(y, m, d, city) {
     rt: fmtUp(sunTime(y, m, d, lat, lon, SEA + 0.0347 * Math.sqrt(Math.max(0, elev)), false) + 72 * 60000),
     dawn: fmtDown(sunTime(y, m, d, lat, lon, DAWN, true)),
     fastEnd: fmtUp(sunTime(y, m, d, lat, lon, FAST_END, false)),
+    fastEnd9: fmtUp(sunTime(y, m, d, lat, lon, FAST_END9, false)),
   };
 }
 
@@ -109,7 +111,7 @@ export function dayMarks(y, m, d, opt) {
     const type = yt && opt.ho ? 'ho' : 'sh';
     if ((sat && opt.sh) || (yt && opt.ho)) { add('out', 'צאת ' + (yt ? 'החג' : 'השבת'), type, 'night'); if (opt.rt) add('rt', 'צאת לפי רבנו תם', type, 'rt'); }
   }
-  if (opt.fa && tf && !isSat(y, m, d)) add('fe', 'סוף ' + tf.name, 'fa', 'fastEnd');
-  if (opt.fa && yk) add('fe', 'סוף צום כיפור', 'fa', 'fastEnd');
+  if (opt.fa && tf && !isSat(y, m, d)) add('fe', 'סוף ' + tf.name, 'fa', tf.key === 'TB9' ? 'fastEnd9' : 'fastEnd');
+  if (opt.fa && yk) add('fe', 'סוף צום כיפור', 'fa', 'night'); // כמו צאת שבת: 19:14 בירושלים ב-21.9.2026 לפי Hebcal ואתר ישיבה
   return out;
 }

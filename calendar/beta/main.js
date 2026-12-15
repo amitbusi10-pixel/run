@@ -305,7 +305,8 @@ function fillRow(row) {
   }
   const rows = segs.reduce((mx, x) => Math.max(mx, x.slot + 1), 0);
   // אין מקום לשמות: הפסים נשארים רצופים, רק דקים
-  const hsty = st.prefs.hStyle || 'band', step0 = hsty === 'line' ? 5 : hsty === 'text' ? MINI() + 3 : hsty === 'slim' ? 9 * st.prefs.fs + 1.5 : hsty === 'tint' || hsty === 'edge' ? 0 : FULL();
+  const hsty = 'edge', // קו בתחתית כל משבצת עם שם החג בקטן: הסגנון היחיד, לכל החגים והצומות
+    step0 = hsty === 'line' ? 5 : hsty === 'text' ? MINI() + 3 : hsty === 'slim' ? 9 * st.prefs.fs + 1.5 : hsty === 'tint' || hsty === 'edge' ? 0 : FULL();
   const edge = hsty === 'edge'; // קו תחתון בכל משבצת ושם החג בקטן למטה, בלי פס ארוך
   const hlOf = (i) => (edge ? segs.filter((x) => i >= x.a && i <= x.b && !x.rc) : []);
   const depth = edge ? cells.map(() => 0) : cells.map((el, i) => segs.reduce((mx, x) => (i >= x.a && i <= x.b ? Math.max(mx, x.slot + 1) : mx), 0));
@@ -1317,6 +1318,10 @@ const NEWS = [
   [37, 'במיקום של אירוע, מקש ירידת השורה במקלדת יורד שורה'], [37, 'החלקה ימינה על אירוע ברשימת היום מוחקת אותו, אחרי שאלה'],
   [42, 'תוקן: גרירת גובה הלוח חזרה לחמש מדרגות כמו בגרסה 1.36'],
   [42, 'צומות: בכל יום כרטיס עם שם הצום והזמן של אותו יום (תחילה ביום הראשון, סוף ביום השני)'], [42, 'נרות מופיעים רק בערב יום כיפור, ובלי שורה כפולה של "ערב יום כיפור"'],
+  [48, 'חגים וצומות: במקום פס ארוך, קו קטן בתחתית כל משבצת ושם החג בקטן מעליו'],
+  [48, 'חנוכה: במשבצת כתוב "חנוכה", וברשימת היום כתוב איזה נר מדליקים הערב (נר ראשון, שני…)'],
+  [48, 'תוקן סוף צום יום כיפור: בצאת החג (19:14 בירושלים ב-2026), לא 10 דקות מוקדם מדי'],
+  [48, 'צומות קלים: כניסה ויציאה מותאמות לאתרי הלוח (ישיבה, 2net, Hebcal)'],
 ];
 const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
 function whatsNew(prev = 0) {
@@ -1475,7 +1480,6 @@ function openSettings() {
     ${zBlock('zHo', 'כניסת ויציאת חג', 'zCityHo')}
     ${zBlock('zFast', 'תחילת וסוף צום', 'zCityFa')}
     ${srow('פרשת השבוע', tg('zPar', p.zPar))}
-    ${srow('איך חגים נראים בלוח', seg('hStyle', [['band', 'פס'], ['slim', 'פס דק'], ['text', 'טקסט קטן'], ['line', 'קו צבע'], ['tint', 'רקע עדין'], ['edge', 'קו בכל משבצת']], p.hStyle), 'data-stack="1"')}
     ${srow('איפה הפרשה במשבצת', seg('parPos', [['under', 'מתחת לשעה'], ['bottom', 'בתחתית']], p.parPos), 'data-stack="1"')}
     ${srow('להציג גם רבנו תם ביום', tg('zRt', p.zRt))}
     ${srow('איך השעות נראות בלוח', seg('zStyle', [['line', 'קו צבע'], ['pill', 'רקע צבע'], ['words', 'עם מילה']], p.zStyle), 'data-stack="1"')}
