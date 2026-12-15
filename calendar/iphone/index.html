@@ -31,5 +31,5 @@
 <div id="toast" class="toast" hidden></div>
 <script>window.__WEBAPP = true;</script>
 <script type="module" src="main.js"></script>
-</body>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script></body>
 </html>

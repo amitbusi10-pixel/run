@@ -3,7 +3,7 @@
 (function () {
   var SITE = 'https://amitbusi10-pixel.github.io/run/calendar/';
   var base = function () { return localStorage.getItem('otaBase') || SITE + (localStorage.getItem('otaBeta') ? 'beta/' : ''); };
-  var JS = ['main.js', 'bridge.js', 'holidays.js', 'version.js'], ALL = JS.concat(['style.css']), KEY = 'ota';
+  var JS = ['main.js', 'bridge.js', 'holidays.js', 'zmanim.js', 'parasha.js', 'places.js', 'ics.js', 'version.js'], ALL = JS.concat(['style.css']), KEY = 'ota';
   var here = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
   var read = function () { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } };
   var write = function (o) { try { localStorage.setItem(KEY, JSON.stringify(o)); return true; } catch (e) { return false; } };

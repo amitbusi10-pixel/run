@@ -1,5 +1,8 @@
+import { PLACES } from './places.js';
+import { incomingEvent } from './ics.js';
 import { holidaysOf, hebDate, gematria, HE_MONTH, TYPE_COLOR } from './holidays.js';
 import * as cal from './bridge.js';
+import { CITIES, dayMarks } from './zmanim.js';
 import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +20,7 @@ const lsSet = (k, v) => { if (k === 'tpl') tplCache = null; localStorage.setItem
 
 const now = new Date();
 const today = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
-const DEFAULTS = { theme: 3, fs: 1, heb: true, hol: true, erev: true, mod: true, fast: true, rc: true, more: true, scroll: 'swipe', startView: 'month', pinch: true, wk0: 0, slots: 3, yy: true, pk: true, tips: true, nOn: true, nBefore: '1440,60', nHol: true, nSound: 'default', nTime: '08:00', v: 3 };
+const DEFAULTS = { theme: 3, fs: 1, heb: true, hol: true, erev: true, mod: true, fast: true, rc: true, more: true, scroll: 'swipe', startView: 'month', pinch: true, wk0: 0, zSh: false, zHo: false, zFast: false, parPos: 'under', hStyle: 'band', zPar: true, zRt: false, zStyle: 'line', zCitySh: '', zCityHo: '', zCityFa: '', auto: false, slots: 3, yy: true, pk: true, tips: true, nOn: true, nBefore: '60', nHol: true, nSound: 'default', nTime: '08:00', nSum: false, nSumTime: '07:00', v: 3 };
 if (ls('calVisV', 0) < 2) { localStorage.removeItem('calVis'); localStorage.setItem('calVisV', '2'); } // איפוס חד-פעמי של בחירות יומנים ישנות
 const hm0 = /^#(\d{4})-(\d{1,2})$/.exec(location.hash);
 const st = {
@@ -26,7 +29,7 @@ const st = {
   calVis: ls('calVis', {}), mainAcct: ls('mainAcct', null),
 };
 const savePrefs = () => lsSet('prefs', st.prefs);
-function loadPrefs(raw) { if (raw && Object.keys(raw).length && (raw.v || 0) < 3) { raw = { ...raw, scroll: 'swipe' }; } const p = { ...DEFAULTS, ...raw, v: 3 }; localStorage.setItem('prefs', JSON.stringify(p)); return p; }
+function loadPrefs(raw) { if (raw && Object.keys(raw).length && (raw.v || 0) < 3) { raw = { ...raw, scroll: 'swipe' }; } const p = { ...DEFAULTS, ...raw, v: 3 }; p.fs = p.fs < 0.95 ? 0.9 : p.fs > 1.05 ? 1.18 : 1; /* שלושה גדלים */ if (!p.n1) { if (p.nBefore === '1440,60') p.nBefore = '60'; p.n1 = true; } if (!p.lv5) { if (typeof p.lvl === 'number') p.lvl = [0, 1, 2, 4][p.lvl] ?? 2; p.lv5 = true; } /* חמש מדרגות גובה */ localStorage.setItem('prefs', JSON.stringify(p)); return p; }
 const key = (y, m, d) => y * 10000 + m * 100 + d;
 const utc = (y, m, d) => Date.UTC(y, m - 1, d);
 const addDays = (y, m, d, n) => { const t = new Date(Date.UTC(y, m - 1, d + n)); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; };
@@ -43,11 +46,101 @@ function hebYear(n) {
   return 'ה' + s.slice(0, -1) + '״' + s.slice(-1);
 }
 
+// ---------- זמני שבת, חג וצום ----------
+// עיר: שם מהרשימה, או { n, c } לעיר אחרת. ריק: עיר מזג האוויר אם היא ברשימה, אחרת ירושלים
+function cityOf(v) {
+  if (v && v.c) return v;
+  const n = CITIES[v] ? v : st.prefs.city && CITIES[st.prefs.city.name] ? st.prefs.city.name : 'ירושלים';
+  return { n, c: CITIES[n] };
+}
+const zOpt = () => { const p = st.prefs; return { sh: p.zSh, ho: p.zHo, fa: p.zFast, par: p.zPar, rt: p.zRt, city: { sh: cityOf(p.zCitySh), ho: cityOf(p.zCityHo), fa: cityOf(p.zCityFa) } }; };
+const marksCache = new Map(); // חישוב שמש פעם אחת ליום, כדי שהגרירה תהיה חלקה
+const marksOf = (y, m, d) => { const k = y * 10000 + m * 100 + d; let r = marksCache.get(k); if (!r) marksCache.set(k, (r = dayMarks(y, m, d, zOpt()))); return r; };
+const Z_LABEL = { nr: 'נרות', in: 'כניסה', out: 'יציאה', fs: 'צום', fe: 'סוף', rt: 'ר״ת', par: '' };
+// שורות במשבצת: קודם השעה (שישי ושבת באותו גובה), ואחריה הפרשה. פרשה כפולה נשברת לשתי שורות
+const zTimes = (marks) => { const yk = marks.some((x) => x.kind === 'fs' && /כיפור/.test(x.text)); return marks.filter((x) => !['rt', 'par', 'fs', 'fe'].includes(x.kind) && !(yk && x.kind === 'in')); }; // ערב כיפור: במשבצת רק תחילת הצום, הנרות בכרטיס למטה
+// צום: השעות בתחתית המשבצת, כמו הפרשה, ובקטן המילה "צום" שיבינו על מה השעות
+const fastFoot = (marks) => {
+  const fs = marks.find((x) => x.kind === 'fs'), fe = marks.find((x) => x.kind === 'fe');
+  if (!fs && !fe) return '';
+  // כותרת קטנה שאומרת מה השעה: "צום" (מתחיל ונגמר באותו יום), "תחילת צום" (ערב) או "סוף צום" (בסוף הצום)
+  const t = fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : (fe || fs).t, lbl = fs && fe ? 'צום' : fe ? 'סוף צום' : 'תחילת צום';
+  return `<i class="zl z-fast lbl">${lbl}</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
+};
+// אין מקום לשתי שורות: שורה אחת קטנה, "צום מ־18:38" או "צום עד 19:04"
+const fastOne = (marks) => {
+  const fs = marks.find((x) => x.kind === 'fs'), fe = marks.find((x) => x.kind === 'fe');
+  const t = fs && fe ? 'צום \u2066' + fs.t + '–' + fe.t + '\u2069' : fe ? 'צום עד \u2066' + fe.t + '\u2069' : 'צום מ־\u2066' + fs.t + '\u2069';
+  const w = cellW() - 4, f = fitPx(t, 9.5 * st.prefs.fs, w);
+  if (f >= 7.5) return `<i class="zl z-fast" style="font-size:${f}px">${t}</i>`;
+  const t1 = t.replace(/^צום (עד |מ־)/, 'צום '), f1 = fitPx(t1, 9.5 * st.prefs.fs, w); // קצר יותר: "צום 18:38"
+  if (f1 >= 7.5) return `<i class="zl z-fast" style="font-size:${f1}px">${t1}</i>`;
+  const t2 = t.replace(/^צום (עד |מ־)?/, ''); // מסך צר מאוד: רק השעות
+  return `<i class="zl z-fast" style="font-size:${fitPx(t2, 9.5 * st.prefs.fs, w)}px">${t2}</i>`;
+};
+const zPars = (marks) => marks.filter((x) => x.kind === 'par').flatMap((x) => x.text.split('־'));
+const zTimeHtml = (x) => x.kind === 'fast' ? `<i class="zl z-fast" style="font-size:${fitPx(x.t, 8.5 * st.prefs.fs, cellW() - 4)}px">${x.t}</i>` : `<i class="zl z-${x.kind}${/החג/.test(x.text || '') ? ' ho' : ''} s-${st.prefs.zStyle}"${st.prefs.zStyle === 'words' ? ` style="font-size:${fitPx(Z_LABEL[x.kind] + ' ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"` : ''}>${st.prefs.zStyle === 'words' ? `<b>${Z_LABEL[x.kind]}</b> ` : ''}${x.t}</i>`;
+// שם ארוך מוקטן בדיוק עד שנכנס ברוחב המשבצת
+const fitPx = (t, base, room) => Math.min(base, (base * room) / (textW(t) * 1.14 * (base / (9.5 * st.prefs.fs)))).toFixed(1);
+const parHtml = (t) => `<i class="zl z-par" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${esc(t)}</i>`;
+const zCellHtml = (marks) => zTimes(marks).map(zTimeHtml).join('') + (st.prefs.parPos === 'bottom' ? '' : zPars(marks).map(parHtml).join(''));
+let zRows = 0, pRows = 0; // שורות שמורות בראש ובתחתית כל משבצת (כדי ששום דבר לא ייבלע, וכל המשבצות באותו גובה)
+function countZRows(weeks) {
+  let n = 0, p = 0;
+  const o = zOpt(), foot = st.prefs.parPos === 'bottom';
+  for (const w of weeks) for (let i = 0; i < 7; i++) {
+    const c = addDays(w.y, w.m, w.d, i), marks = dayMarks(c.y, c.m, c.d, o), pn = zPars(marks).length;
+    n = Math.max(n, zTimes(marks).length + (foot ? 0 : pn));
+    if (foot) p = Math.max(p, pn);
+  }
+  pRows = p;
+  return n;
+}
+const ZLINE = () => 12.5 * st.prefs.fs;
+const zRow = (x) => `<div class="ev zrow" style="cursor:default"><i class="z-${x.kind}"></i><div class="evx"><div class="tt">${x.kind === 'par' ? 'פרשת ' + esc(x.text) : esc(x.text)}</div>${x.city ? `<div class="tm">${esc(x.city)}</div>` : ''}</div>${x.t ? `<b class="ztime">${x.t}</b>` : ''}</div>`;
+// כרטיס אחד לשבת (פרשה, כניסה ויציאה) ואחד לצום (התחלה וסוף), במקום שורה לכל דבר
+const zCard = (kind, title, cols, city) => `<div class="ev zcard ${kind}" style="cursor:default"><div class="zhead"><b>${esc(title)}</b>${city ? `<small>${esc(city)}</small>` : ''}</div>${cols.length ? `<div class="zcols">${cols.map(([cls, label, t]) => `<span class="${cls}"><small>${label}</small><b>${t}</b></span>`).join('')}</div>` : ''}</div>`;
+const nextDay = (y, m, d, n) => { const x = addDays(y, m, d, n); return marksOf(x.y, x.m, x.d); };
+function zRowsHtml(y, m, d) {
+  let marks = marksOf(y, m, d), html = '';
+  const w = dow(y, m, d), one = (list, k) => list.find((x) => x.kind === k);
+  if (w === 5 || w === 6) {
+    const fri = w === 5 ? marks : nextDay(y, m, d, -1), sat = w === 6 ? marks : nextDay(y, m, d, 1);
+    const par = one(sat, 'par'), inn = one(fri, 'in'), out = one(sat, 'out'), rt = one(sat, 'rt'), nr = one(marks, 'nr');
+    if (par || inn || out || nr) {
+      const cols = [inn && ['in', 'כניסה', inn.t], nr && ['nr', 'הדלקת נרות', nr.t], out && ['out', 'יציאה', out.t], rt && ['rt', 'ר״ת', rt.t]].filter(Boolean);
+      html += zCard('shabbat', par ? 'שבת פרשת ' + par.text : 'שבת', cols, (inn || out || {}).city);
+      marks = marks.filter((x) => x.kind !== 'par' && x !== inn && x !== out && x !== rt && x !== nr);
+    }
+  }
+  // צום: כל יום מציג רק את שלו (בצום שחוצה לילה: ביום הראשון התחלה, ביום השני סוף), עם שם הצום בשני הימים
+  const fe = one(marks, 'fe'), fs = one(marks, 'fs'), nfe = fs && !fe ? one(nextDay(y, m, d, 1), 'fe') : null;
+  if (fs || fe) {
+    const title = fe ? fe.text.replace(/^סוף /, '') : nfe ? nfe.text.replace(/^סוף /, '') : fs.text.replace(/^תחילת /, '');
+    // יום כיפור: מדליקים נרות רק בערב החג (היום שבו הצום מתחיל), לפי העיר של חג או שבת
+    const cn = fs && /כיפור/.test(title) ? one(marks, 'in') : null, fc = (fe || fs).city;
+    html += zCard('fast', title, [cn && ['in', 'נרות' + (cn.city && cn.city !== fc ? ' (' + cn.city + ')' : ''), cn.t], fs && ['fs', 'תחילה', fs.t], fe && ['fe', 'סוף', fe.t]].filter(Boolean), fc);
+    marks = marks.filter((x) => x.kind !== 'fs' && x.kind !== 'fe' && x !== cn);
+  }
+  // כניסה ויציאה של חג (לא שבת): כרטיס אחד כמו של שבת, בצבע החג
+  const hm = marks.filter((x) => ['in', 'nr', 'out', 'rt'].includes(x.kind));
+  if (hm.length) {
+    const lab = { in: 'כניסה', nr: 'הדלקת נרות', out: 'יציאה', rt: 'ר״ת' }, only = hm.length === 1 ? hm[0].kind : '';
+    html += zCard('chag', only === 'out' ? 'צאת החג' : only === 'in' ? 'כניסת החג' : 'חג', hm.map((x) => [x.kind + ' ho', lab[x.kind], x.t]), hm[0].city);
+    marks = marks.filter((x) => !hm.includes(x));
+  }
+  return html + marks.map(zRow).join('');
+}
+
 // ---------- מראה ----------
+const darkQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+if (darkQ && darkQ.addEventListener) darkQ.addEventListener('change', () => { if (st.prefs.auto) applyLook(); });
 function applyLook() {
-  document.body.className = 't' + st.prefs.theme;
+  const theme = st.prefs.auto && darkQ ? (darkQ.matches ? 3 : 4) : st.prefs.theme;
+  document.body.className = 't' + theme;
   document.documentElement.style.setProperty('--fs', st.prefs.fs);
-  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = { 1: '#a9bbb1', 2: '#7f948a', 3: '#2b3833' }[st.prefs.theme];
+  document.documentElement.style.setProperty('--ufs', st.prefs.fs);
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = { 1: '#a9bbb1', 2: '#7f948a', 3: '#2b3833', 4: '#f4f6f5' }[theme];
 }
 
 // ---------- יומנים נראים ----------
@@ -75,19 +168,25 @@ function evDays(e) {
 const timeStr = (ms) => { const t = new Date(ms); return pad(t.getHours()) + ':' + pad(t.getMinutes()); };
 const evTime = (e) => (e.allDay ? 'יום שלם' : timeStr(e.begin) + ' – ' + timeStr(e.end));
 let byDay = new Map();
+const holName = (t) => String(t || '').replace(/ר[״"]ח/g, 'ראש חודש').replace(/[״"׳'·:\-]/g, ' ').replace(/\s+/g, ' ').trim();
+function repeatsHoliday(e, k) {
+  if (!e.allDay) return false;
+  const t = holName(e.title);
+  return holsOf(Math.floor(k / 10000), Math.floor(k / 100) % 100, k % 100).some((h) => (h.type === 'rc' && t.startsWith('ראש חודש')) || [h.name, h.short, h.grpName].some((n) => n && holName(n) === t));
+}
 function indexEvents() {
   byDay = new Map();
   const vis = new Set(visibleCals().map((c) => c.id));
   for (const e of st.events) {
     if (e.title === BK_TITLE || (st.cals.length && !vis.has(e.calendarId))) continue;
-    for (const k of evDays(e)) { if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
+    for (const k of evDays(e)) { if (repeatsHoliday(e, k)) continue; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
   }
   for (const l of byDay.values()) l.sort((a, b) => (b.allDay - a.allDay) || a.begin - b.begin);
 }
 // ---------- גיבוי: אירוע נסתר בשנת 2000 ביומן הראשי; גוגל מסנכרן אותו, ובמכשיר חדש האפליקציה קוראת אותו ----------
 const BK_TITLE = '⚙ גיבוי לוח שנה (לא למחוק)', BK_DAY = Date.UTC(2000, 0, 1);
 let bkTimer = 0;
-const bkPayload = () => JSON.stringify({ v: 1, prefs: st.prefs, tpl: tpls() });
+const bkPayload = () => JSON.stringify({ v: 1, prefs: st.prefs, tpl: tpls(), done: ls('done', []).slice(-200), travel: ls('travel', {}) });
 function bkCal() { const a = st.mainAcct, w = st.cals.filter((c) => c.writable); return w.find((c) => c.name === c.account && c.account === a) || w.find((c) => c.account === a && c.primary) || w.find((c) => c.account === a) || w.find((c) => c.primary) || w[0]; }
 async function bkFind() { const e = (await cal.events(BK_DAY - 864e5, BK_DAY + 3 * 864e5)).find((x) => x.title === BK_TITLE); return e ? { id: e.id, calId: e.calendarId } : { id: null, calId: (bkCal() || {}).id }; }
 async function bkPush(manual) {
@@ -106,7 +205,7 @@ async function bkPull() {
     const f = await bkFind(); if (!f.id) return false;
     const ev = await cal.getEvent(f.id), j = JSON.parse(ev.notes);
     if (!j || j.v !== 1) return false;
-    st.prefs = loadPrefs(j.prefs || {}); lsSet('tpl', j.tpl || {}); lsSet('tplClean1', true); lsSet('tplSeeded2', true); lsSet('bkHash', ev.notes);
+    st.prefs = loadPrefs(j.prefs || {}); lsSet('tpl', j.tpl || {}); if (j.done) lsSet('done', j.done); if (j.travel) lsSet('travel', j.travel); lsSet('tplClean1', true); lsSet('tplSeeded2', true); lsSet('bkHash', ev.notes);
     applyLook(); return true;
   } catch (e) { return false; }
 }
@@ -118,14 +217,15 @@ function holsOf(y, m, d) {
   const p = st.prefs;
   return r.filter((h) => (h.type === 'rc' ? p.rc : h.type === 'mem' || h.type === 'ind' ? p.mod : h.type === 'mod' ? (h.key === 'YY' ? p.yy : p.pk) : h.type === 'fast' ? p.fast : h.type === 'erev' ? p.hol && p.erev : p.hol));
 }
-const hebLabel = (y, m, d, first) => { const h = hebDate(y, m, d); return gematria(h.day) + (h.day === 1 || first ? ' ' + (HE_MONTH[h.month] || '') : ''); };
-const HEADPX = () => (st.prefs.heb ? 36 : 24) * st.prefs.fs, SLOTPX = () => 15 * st.prefs.fs + 2;
+const hebLabel = (y, m, d, first) => { const h = hebDate(y, m, d); return h.day === 1 || first ? (HE_MONTH[h.month] || gematria(h.day)) : gematria(h.day); };
+const BASEPX = () => 24 * st.prefs.fs, HEADPX = () => BASEPX() + zRows * ZLINE(), FOOTPX = () => pRows * ZLINE(), SLOTPX = () => 14 * st.prefs.fs + 1;
 // ---------- טקסט שנכנס בדיוק במשבצת ----------
 let mctx = null;
-const textW = (t) => { mctx = mctx || document.createElement('canvas').getContext('2d'); mctx.font = `500 ${9.5 * st.prefs.fs}px Rubik, sans-serif`; return mctx.measureText(t).width; };
+const twCache = new Map();
+const textW = (t) => { const k = st.prefs.fs + '|' + t; let v = twCache.get(k); if (v == null) { mctx = mctx || document.createElement('canvas').getContext('2d'); mctx.font = `500 ${9.5 * st.prefs.fs}px Rubik, sans-serif`; v = mctx.measureText(t).width; if (twCache.size > 3000) twCache.clear(); twCache.set(k, v); } return v; };
 let cwCache = 0; // רוחב משבצת לא משתנה בזמן גרירה: מודדים פעם אחת, וזה חוסך עשרות מדידות בכל פריים
 const cellW = () => { if (cwCache) return cwCache; const c = document.querySelector('#g .c'); if (c && c.clientWidth) return (cwCache = c.clientWidth); return (window.innerWidth - 16 - 24) / 7; };
-const chipRoom = () => cellW() - 4 - 4 - 4; // שוליים, ריפוד ועוד קצת מקום ביטחון
+const chipRoom = () => cellW() - 4 - 4 - 1; // שוליים, ריפוד ועוד קצת מקום ביטחון
 function fitText(t, room = chipRoom()) { t = String(t); if (textW(t) <= room) return t; let r = t; while (r.length > 1 && textW(r) > room) r = r.slice(0, -1); return r.trimEnd(); }
 function fitWords(t) {
   t = String(t); const room = chipRoom(); if (textW(t) <= room) return t;
@@ -140,45 +240,115 @@ function bandLabel(name, cells) { // פס שנחתך לסוף שבוע יכול 
   return BAND_SHORT[name] && textW(BAND_SHORT[name]) <= room ? BAND_SHORT[name] : fitWords(name);
 }
 const chipLabel = (title) => { const t = (tpls()[title] || {}).short; return t ? fitText(t) : fitWords(title); };
+function chipFit(title) {
+  const short = (tpls()[title] || {}).short, full = short || title, room = chipRoom(), w = textW(full);
+  if (w > room && w * 0.78 <= room) return { t: full, fs: ((9.5 * st.prefs.fs * room) / w).toFixed(1) };
+  return { t: chipLabel(title) };
+}
 const PADPX = 4; // מרווח בתחתית המשבצת, שהפס התחתון לא ייגע בקצה
-const rhFor = (n) => HEADPX() + n * SLOTPX() + PADPX;
-const capFor = (rh) => Math.max(1, Math.floor((rh - PADPX - HEADPX()) / SLOTPX() + 0.02));
+const rhFor = (n) => HEADPX() + n * SLOTPX() + FOOTPX() + PADPX;
+// ארבעה גבהים קבועים: מנקודות ופס אחד ועד מילוי המסך, במרווחים שווים
+// חמש מדרגות: ארבע במרווחים שווים עד הגובה שעוד משאיר ברשימת היום מקום נוח לשני אירועים, והחמישית ממלאת את המסך
+const PANEL_MIN = 150;
+const levels = () => {
+  const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))), W = (mv.weeks || []).length || 5;
+  const mid = Math.max(lo, Math.min(hi - 6, Math.floor((availGridHeight() - 6 - PANEL_MIN) / W) - 4));
+  return [0, 1, 2, 3].map((i) => Math.round(lo + ((mid - lo) * i) / 3)).concat(hi);
+};
+const curLevel = () => { const v = st.prefs.lvl; return v >= 0 && v <= 4 ? v : 2; };
+const capFor = (rh) => Math.max(0, Math.floor((rh - PADPX - FOOTPX() - HEADPX()) / SLOTPX() + 0.02));
 
 // ---------- ציור משותף: תא יום ושורת שבוע ----------
 function cellHtml(c) {
+  let rcDay = false; // בראש חודש: ר״ח במקום התאריך העברי
   const dw = dow(c.y, c.m, c.d);
   const cls = ['c', st.prefs.scroll !== 'cont' && c.m !== st.m ? 'out' : '', dw === 5 ? 'f' : '', dw === 6 ? 's' : '', same(c, today) ? 'tod' : '', same(c, st.sel) ? 'sel' : ''].join(' ');
-  return `<div class="${cls}" data-k="${key(c.y, c.m, c.d)}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><span class="n">${c.d}</span>${st.prefs.heb ? ((l) => `<span class="h${l.length > 7 ? ' long' : ''}">${l}</span>`)(hebLabel(c.y, c.m, c.d, c.d === 1)) : ''}<div class="chips"></div></div>`;
+  return `<div class="${cls}" data-k="${key(c.y, c.m, c.d)}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><div class="top"><span class="n">${c.d}</span>${(rcDay = holsOf(c.y, c.m, c.d).some((h) => h.type === 'rc')) ? '<span class="rcm">ר״ח</span>' : ''}${st.prefs.heb && !rcDay ? ((l) => `<span class="h" style="font-size:${fitPx(l, 9.5 * st.prefs.fs, cellW() - 24 * st.prefs.fs - 3)}px">${l}</span>`)(hebLabel(c.y, c.m, c.d)) : ''}</div><div class="zm"></div><div class="chips"></div><div class="foot"></div></div>`;
 }
-function fillRow(row, cap) {
-  const cells = [...row.querySelectorAll(':scope > .c')];
+// כל משבצת מחליטה לעצמה מה נכנס בה: קודם פס מלא, אחר כך פס נמוך עם כתב קטן, אחר כך קו צבע, ובסוף נקודה.
+// משבצת עם משימה אחת שומרת אותה גם כשאחרת, עמוסה יותר, כבר מצטמצמת.
+const FULL = () => 11.5 * st.prefs.fs + 1.5, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
+function cellPlan(n, space) {
+  if (!n) return [];
+  if (n * FULL() <= space) return Array(n).fill('');
+  if (n * MINI() <= space) return Array(n).fill('m');
+  const k = Math.floor(space / MINI()); // כמה פסים עם שם נכנסים
+  if (k >= 1) {
+    // שמות לראשונים, והשאר כקווי צבע מתחתם
+    for (let named = Math.min(k, n); named >= 1; named--) if (named * MINI() + (n - named) * BAR <= space) return [...Array(named).fill('m'), ...Array(n - named).fill('br')];
+    return k >= 2 ? [...Array(k - 1).fill('m'), 'more'] : ['m']; // שורה אחת: השם, ופס תחתון שמרמז שיש עוד
+  }
+  const bars = Math.max(0, Math.floor(space / BAR));
+  return bars ? (n <= bars ? Array(n).fill('br') : Array(bars).fill('br')) : ['dots'];
+}
+// הסדר בכל משבצת קבוע: חגים (פס בראש), ראש חודש מתחתם, זמני שבת וצום, ואז האירועים שלי
+function fillRow(row) {
+  const cells = [...row.querySelectorAll(':scope > .c')], rh = mv.rh, base = BASEPX(), line = ZLINE();
   const hs = cells.map((el) => holsOf(+el.dataset.y, +el.dataset.mo, +el.dataset.d));
-  // רצועות של חג שנמשך כמה ימים: ריצוף רציף על פני התאים, השם במרכז הרצועה
+  // כל חג הוא פס; חג (או ראש חודש) של כמה ימים הוא פס אחד רצוף
   const segs = [], open = {};
   cells.forEach((el, i) => {
-    const gs = new Set(hs[i].filter((h) => h.grp).map((h) => h.grp));
-    for (const g of Object.keys(open)) if (!gs.has(g)) { segs.push(open[g]); delete open[g]; }
-    for (const h of hs[i].filter((x) => x.grp)) { if (open[h.grp]) open[h.grp].b = i; else open[h.grp] = { a: i, b: i, name: h.grpName }; }
+    const here = hs[i].filter((h) => h.type !== 'rc' && !((h.type === 'fast' || h.key === 'YK' || h.key === 'EYK') && st.prefs.zFast)).map((h) => {
+      const rc = h.type === 'rc', multi = h.grp || (rc && h.name.includes('מתוך 2'));
+      return { id: multi ? h.grp || h.short : i + h.short, rc, name: h.grp ? h.grpName : rc ? h.short.replace('ר״ח', 'ראש חודש') : h.name, short: h.short, c: h.grp ? TYPE_COLOR.hol : TYPE_COLOR[h.type] };
+    });
+    for (const id of Object.keys(open)) if (!here.some((h) => h.id === id)) { segs.push(open[id]); delete open[id]; }
+    for (const h of here) { if (open[h.id]) open[h.id].b = i; else open[h.id] = { ...h, a: i, b: i }; }
   });
   segs.push(...Object.values(open));
-  const used = [];
-  for (const s of segs) { let k = 0; while (used.some((u) => u.slot === k && !(u.b < s.a || u.a > s.b))) k++; s.slot = k; used.push(s); }
+  // חגים תופסים את השורות העליונות; ראש חודש תמיד מתחת לחג שחופף לו
+  const over = (u, v) => !(u.b < v.a || u.a > v.b), used = [];
+  for (const sg of segs.sort((x, y) => x.rc - y.rc || x.a - y.a)) {
+    let k = sg.rc ? Math.max(-1, ...used.filter((u) => !u.rc && over(u, sg)).map((u) => u.slot)) + 1 : 0;
+    while (used.some((u) => u.slot === k && over(u, sg))) k++;
+    sg.slot = k; used.push(sg);
+  }
+  const rows = segs.reduce((mx, x) => Math.max(mx, x.slot + 1), 0);
+  // אין מקום לשמות: הפסים נשארים רצופים, רק דקים
+  const hsty = 'edge', // קו בתחתית כל משבצת עם שם החג בקטן: הסגנון היחיד, לכל החגים והצומות
+    step0 = hsty === 'line' ? 5 : hsty === 'text' ? MINI() + 3 : hsty === 'slim' ? 9 * st.prefs.fs + 1.5 : hsty === 'tint' || hsty === 'edge' ? 0 : FULL();
+  const edge = hsty === 'edge'; // קו תחתון בכל משבצת ושם החג בקטן למטה, בלי פס ארוך
+  const hlOf = (i) => (edge ? segs.filter((x) => i >= x.a && i <= x.b && !x.rc) : []);
+  const depth = edge ? cells.map(() => 0) : cells.map((el, i) => segs.reduce((mx, x) => (i >= x.a && i <= x.b ? Math.max(mx, x.slot + 1) : mx), 0));
+  const times = cells.map((el) => {
+    const marks = marksOf(+el.dataset.y, +el.dataset.mo, +el.dataset.d);
+    return { marks, under: zTimes(marks).length + (st.prefs.parPos === 'bottom' ? 0 : zPars(marks).length), below: (st.prefs.parPos === 'bottom' ? zPars(marks).length : 0) + (marks.some((x) => x.kind === 'fs' || x.kind === 'fe') ? 2 : 0) };
+  });
+  // זמני שבת וצום תמיד ראשונים בראש המשבצת; חגים וראש חודש מתחתם. אין מקום: קודם נופלת הפרשה, ואז השעות
+  const fN = (t) => (t.marks.some((x) => x.kind === 'fs' || x.kind === 'fe') ? 1 : 0); // שורה לשעת צום, למקרה שאין מקום לה למטה
+  const hrsN = Math.max(0, ...times.map((t) => zTimes(t.marks).length + fN(t))), allN = Math.max(0, ...times.map((t) => t.under + fN(t)));
+  const tlN = rh >= base + allN * line + rows * step0 ? allN : rh >= base + hrsN * line + rows * step0 ? hrsN : rh >= base + hrsN * line + 2 ? hrsN : 0, tl = tlN * line;
+  const thin = hsty === 'line' || base + tl + rows * step0 > rh, step = thin ? Math.max(2, Math.min(5, Math.floor((rh - base - tl - 1) / Math.max(1, rows)))) : step0;
   let ov = row.querySelector(':scope > .bands');
   if (!ov) { ov = document.createElement('div'); ov.className = 'bands'; row.appendChild(ov); }
-  ov.innerHTML = segs.map((s) => `<i class="band" style="grid-column:${s.a + 1}/${s.b + 2};--k:${s.slot}">${esc(bandLabel(s.name, s.b - s.a + 1))}</i>`).join('');
+  ov.innerHTML = edge ? '' : segs.map((x) => `<i class="band${thin ? ' thin' : ''}${hsty === 'slim' && !thin ? ' slim' : ''}${hsty === 'tint' ? ' tint' : ''}${hsty === 'text' && !thin ? ' txt' : ''}${x.rc ? ' rc' : ''}" style="--bc:${x.c};grid-column:${x.a + 1}/${x.b + 2};margin-top:${base + tl + x.slot * step + 1}px;background:${x.c}">${thin ? '' : esc(x.b > x.a ? bandLabel(x.name, x.b - x.a + 1) : holLabel(x.short))}</i>`).join('');
   cells.forEach((el, i) => {
-    const y = +el.dataset.y, mo = +el.dataset.mo, d = +el.dataset.d;
-    const ph = segs.filter((s) => i >= s.a && i <= s.b).reduce((mx, s) => Math.max(mx, s.slot + 1), 0);
-    // סדר: חגים של יום אחד, אחר כך ראש חודש, אחר כך האירועים שלי
-    const items = [];
-    for (const h of hs[i].filter((x) => !x.grp && x.type !== 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR[h.type] });
-    for (const h of hs[i].filter((x) => x.type === 'rc')) items.push({ t: holLabel(h.short), c: TYPE_COLOR.rc });
-    for (const e of byDay.get(key(y, mo, d)) || []) items.push({ t: chipLabel(e.title || '(ללא כותרת)'), c: e.color });
-    // מה שלא נכנס מסומן בנקודה בצבע של האירוע, בעמודה בצד המשבצת, בלי לכסות את מספר היום
-    const shown = items.slice(0, Math.max(0, cap - ph)), rest = items.slice(shown.length);
-    el.querySelector('.chips').innerHTML = '<i class="chip ph"></i>'.repeat(ph) + shown.map((x) => `<i class="chip" style="background:${x.c}">${esc(x.t)}</i>`).join('');
-    el.querySelector(':scope > .dots')?.remove();
-    if (rest.length) el.insertAdjacentHTML('afterbegin', `<b class="dots" aria-label="עוד ${rest.length} אירועים">${rest.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
+    const y = +el.dataset.y, mo = +el.dataset.mo, d = +el.dataset.d, { marks, under, below } = times[i];
+    const hrsI = zTimes(marks).length, ownN = tlN >= under ? under : tlN >= hrsI ? hrsI : 0;
+    const bandH = depth[i] ? tl + depth[i] * step : ownN * line; // בלי חג: האירועים צמודים למספר ולשעות של אותו יום
+    const hl = hlOf(i), fastDay = edge && marks.some((x) => x.kind === 'fs' || x.kind === 'fe'), hlPx = hl.length ? hl.length * 9.5 * st.prefs.fs + 3 : 0;
+    const fits = tlN >= under && rh >= base + bandH + below * line + hlPx;
+    const hlOn = hl.length && (fits || rh >= base + bandH + hlPx);
+    el.classList.toggle('hedge', !!(hl.length || fastDay)); el.style.setProperty('--hb', hl.length ? hl[0].c : TYPE_COLOR.fast);
+    const oneLn = !fits && marks.some((x) => x.kind === 'fs' || x.kind === 'fe') && rh >= base + bandH + line + 2;
+    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = (fits ? below * line : oneLn ? line : 0) + (hlOn ? hlPx : 0);
+    const zm = el.querySelector('.zm');
+    // אין מקום גם לפרשה: נשארות השעות בלבד, כדי שיום שישי ושבת ייראו אותו דבר
+    const hours = zTimes(marks), onlyHours = !fits && hours.length && tlN >= hours.length;
+    zm.style.marginTop = '';
+    zm.innerHTML = fits ? zCellHtml(marks) : onlyHours ? hours.map(zTimeHtml).join('') : '';
+    if (!fits && !oneLn && depth[i] && tlN > hrsI && marks.some((x) => x.kind === 'fs' || x.kind === 'fe')) zm.innerHTML += fastOne(marks); // בשורה הפנויה למעלה, כשאין מקום למטה
+    el.querySelector('.foot').innerHTML = fits ? (st.prefs.parPos === 'bottom' ? zPars(marks).map(parHtml).join('') : '') + fastFoot(marks) : oneLn ? fastOne(marks) : '';
+    if (hl.length || fastDay) el.querySelector('.foot').insertAdjacentHTML('beforeend', `<b class="hbar" style="background:${hl.length ? hl[0].c : TYPE_COLOR.fast}"></b>`);
+    if (hlOn) el.querySelector('.foot').insertAdjacentHTML('beforeend', hl.map((x) => { const t = holLabel(x.short); return `<i class="hl" style="color:${x.c};font-size:${fitPx(t, 7.8 * st.prefs.fs, cellW() - 4)}px">${t}</i>`; }).join(''));
+    el.querySelector(':scope > .dots')?.remove(); el.querySelector(':scope > .mk')?.remove();
+    const items = (byDay.get(key(y, mo, d)) || []).map((e) => ({ ...chipFit(e.title || '(ללא כותרת)'), c: e.color, done: isDone(e) }));
+    const plan = cellPlan(items.length, rh - top - foot - 1);
+    const named = plan.filter((x) => x === '' || x === 'm' || x === 'br').length, rest = items.length - named;
+    const box = el.querySelector('.chips');
+    box.style.top = top + 'px';
+    box.innerHTML = plan.map((p, k) => (p === '' || p === 'm' || p === 'br' ? `<i class="chip ${p}${items[k].done ? ' done' : ''}${k === named - 1 && rest && !plan.includes('more') ? ' stack' : ''}" style="background:${items[k].c}${items[k].fs ? `;font-size:${items[k].fs}px;letter-spacing:-.2px` : ''}${k === named - 1 && rest ? `;--c2:${items[named].c}` : ''}">${p === 'br' ? '' : esc(items[k].t)}</i>` : p === 'more' ? `<i class="more m">+${rest}</i>` : '')).join('');
+    if (plan.includes('dots') && rh - top - foot >= 4) el.insertAdjacentHTML('beforeend', `<b class="dots${rh - top - foot < 8 ? ' sm' : ''}" aria-label="${items.length} אירועים">${items.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
   });
 }
 const fillAll = (root, cap) => root.querySelectorAll('.wk').forEach((row) => fillRow(row, cap));
@@ -219,15 +389,14 @@ function buildMonth(centerOnMonth) {
     mv.anchor = a; g.style.height = '';
   } else weeks = monthRows(st.y, st.m);
   mv.weeks = weeks;
+  zRows = countZRows(weeks);
+  g.style.setProperty('--base', BASEPX() + 'px');
   if (cont) {
     const gh = g.clientHeight || 500;
     setRh(Math.max(60, Math.floor((gh - 6) / 5) - 4), weeks.length);
   } else {
-    const avail = availGridHeight(), H = HEADPX(), S = SLOTPX();
-    const fit = (space) => Math.max(1, Math.floor(((space - 6) / 6 - 4 - PADPX - H) / S)); // מחשבים תמיד לפי 6 שורות, כדי שגודל המשבצת יהיה זהה בכל החודשים
-    mv.nmax = fit(avail); // עד הסוף: הלוח ממלא את המסך
-    const n = Math.max(1, Math.min(mv.nmax, st.prefs.slots2 ?? fit(avail - 150))); // ברירת מחדל: משאירים מקום לרשימת היום
-    setRh(rhFor(n), weeks.length);
+    mv.nmax = nmaxFor(weeks.length); // עד הסוף: הלוח ממלא את כל המסך, גם בחודש של 5 שורות
+    setRh(levels()[curLevel()], weeks.length);
   }
   g.innerHTML = weeks.map((w) => `<div class="wk">${Array.from({ length: 7 }, (_, i) => cellHtml(addDays(w.y, w.m, w.d, i))).join('')}</div>`).join('');
   fillAll(g, capFor(mv.rh));
@@ -237,7 +406,7 @@ async function loadRange() {
   const tok = ++mv.req; let s, e;
   if (st.view === 'month') {
     const a = mv.weeks[0], b = mv.weeks[mv.weeks.length - 1]; s = utc(a.y, a.m, a.d) - 864e5; e = utc(b.y, b.m, b.d) + 8 * 864e5;
-    if (st.prefs.scroll !== 'cont') { s = Math.min(s, utc(st.m === 1 ? st.y - 1 : st.y, st.m === 1 ? 12 : st.m - 1, 1) - 7 * 864e5); e = Math.max(e, Date.UTC(st.y, st.m + 1, 0) + 8 * 864e5); }
+    if (st.prefs.scroll !== 'cont') { s = Math.min(s, Date.UTC(st.y, st.m - 4, 1) - 7 * 864e5); e = Math.max(e, Date.UTC(st.y, st.m + 3, 0) + 8 * 864e5); }
   }
   else if (st.view === 'year') { s = utc(st.y, 1, 1) - 864e5; e = utc(st.y + 1, 1, 1) + 864e5; }
   else { const w = weekStart(st.sel.y, st.sel.m, st.sel.d); s = utc(w.y, w.m, w.d) - 864e5; e = s + 9 * 864e5; }
@@ -271,17 +440,133 @@ function renderDow() {
   $('dow').innerHTML = Array.from({ length: 7 }, (_, i) => { const dw = (i + st.prefs.wk0) % 7; return `<div class="${dw === 5 ? 'f' : dw === 6 ? 's' : ''}">${DOW_SHORT[dw]}</div>`; }).join('');
 }
 
+// ---------- ניווט, "בוצע", שליחה לחבר וזמן נסיעה ----------
+// הסמלים המקוריים של האפליקציות (מחנות Google Play), מוגדרים בקובץ העיצוב
+const ic = (n) => `<i class="ic ic-${n}" aria-hidden="true"></i>`;
+const on = (k) => st.prefs[k] !== false; // חיבור פעיל כל עוד לא כובה
+const MEET_RE = /https?:\/\/[^\s]*(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com)[^\s]*/i;
+const PHONE_RE = /(?:\+972[\s-]?|\b0)\d(?:[\s-]?\d){7,8}\b/;
+const openLink = (u) => (window.__WEBAPP && u.startsWith('tel:') ? (window.__open ? window.__open(u) : (location.href = u)) : window.open(u, '_blank'));
+const isUrl = (t) => /^https?:\/\/\S+$/i.test(t);
+const linkIn = (t) => (String(t).match(/https?:\/\/\S+/i) || [''])[0];
+function navUrl(app, loc) {
+  const link = linkIn(loc);
+  if (link) return link; // קישור שהודבק (למשל "שתף מיקום" מ-Waze): פותחים אותו כמו שהוא
+  return app === 'maps' ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(loc) : 'https://waze.com/ul?q=' + encodeURIComponent(loc) + '&navigate=yes';
+}
+function goNav(app, loc) { loc = String(loc || '').trim(); if (!loc) { toast('קודם כותבים כתובת או מדביקים קישור'); return; } window.open(navUrl(app, loc), '_blank'); }
+const navTiles = () => `<div class="navt">${on('cWaze') ? '<button type="button" class="big big-waze" data-nav="waze"><b>Waze</b></button>' : ''}${on('cMaps') ? '<button type="button" class="big big-maps" data-nav="maps"><b>Google Maps</b></button>' : ''}</div>`;
+// קישור לפגישה ומספר טלפון שנמצאים באירוע: כפתור הצטרפות וחיוג
+function joinTiles(text) {
+  const m = on('cMeet') && (text.match(MEET_RE) || [])[0], p = on('cCall') && (text.replace(/https?:\/\/\S+/g, ' ').match(PHONE_RE) || [])[0];
+  return (m ? `<button type="button" data-join="${esc(m)}">${ic(/zoom/i.test(m) ? 'zoom' : /meet\.google/i.test(m) ? 'meet' : 'outlook')}<b>להצטרף לפגישה</b></button>` : '') + (p ? `<button type="button" data-join="tel:${p.replace(/[^\d+]/g, '')}"><i class="ic ic-tel" aria-hidden="true">📞</i><b>לחייג <bdi>${esc(p)}</bdi></b></button>` : '');
+}
+
+// ---------- מזג אוויר (Open-Meteo: בחינם ובלי הרשמה; נשלחות רק קואורדינטות העיר) ----------
+const wxIcon = (c) => (c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 67 || (c >= 80 && c <= 82) ? '🌧️' : c <= 86 ? '❄️' : '⛈️');
+let wxBusy = false;
+function wxText(y, m, d) {
+  const w = ls('wx', null), city = st.prefs.city;
+  if (!city) return '';
+  if (!wxBusy && (!w || w.city !== city.name || Date.now() - w.at > 3 * 3600e3)) wxLoad();
+  const x = w && w.city === city.name && w.days[`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`];
+  return x ? `<span class="wx">${wxIcon(x[0])} <bdi>${x[1]}°/${x[2]}°</bdi></span>` : '';
+}
+async function wxLoad() {
+  const city = st.prefs.city; if (!city) return;
+  wxBusy = true;
+  try {
+    const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=16`)).json();
+    const days = {}; j.daily.time.forEach((t, i) => (days[t] = [j.daily.weather_code[i], Math.round(j.daily.temperature_2m_max[i]), Math.round(j.daily.temperature_2m_min[i])]));
+    lsSet('wx', { city: city.name, at: Date.now(), days }); renderDayPanel();
+  } catch (e) { lsSet('wx', { city: city.name, at: Date.now() - 2.9 * 3600e3, days: (ls('wx', null) || {}).days || {} }); }
+  wxBusy = false;
+}
+
+// ---------- מסך חיבורים ----------
+function openConn() {
+  const acc = (re) => st.cals.filter((c) => re.test(c.account || '')).length;
+  const g = acc(/@gmail\.|@googlemail\./i), o = acc(/outlook|hotmail|@live\.|microsoft|exchange/i);
+  const row = (icon, name, sub, key, url) => `<div class="row conn">${ic(icon)}<span><b>${name}</b><small>${sub}</small></span>${url ? `<button type="button" class="try" data-try="${url}">בדיקה</button>` : ''}${key ? `<button type="button" class="tgl ${on(key) ? 'on' : ''}" data-conn="${key}" aria-label="${name}"></button>` : ''}</div>`;
+  const phoneCals = window.__WEBAPP ? '' : row('gcal', 'Google Calendar', g ? `מחובר ✓ (${g === 1 ? 'יומן אחד' : g + ' יומנים'})` : 'לא נמצא חשבון בטלפון', '', 'https://calendar.google.com') + row('outlook', 'Outlook', o ? `מחובר ✓ (${o} יומנים)` : 'להוסיף בהגדרות הטלפון ← חשבונות', '', 'https://outlook.live.com/calendar');
+  const body = subSheet('חיבורים', `
+    ${phoneCals}
+    ${row('waze', 'Waze', 'ניווט מתוך אירוע', 'cWaze', 'https://waze.com/ul')}
+    ${row('maps', 'Google Maps', 'מסלול ליעד', 'cMaps', 'https://www.google.com/maps')}
+    ${row('wa', 'WhatsApp', 'שליחת אירוע לחבר', 'cWa', 'https://wa.me/')}
+    ${row('zoom', 'Zoom', 'כפתור הצטרפות כשיש קישור', 'cMeet', 'https://zoom.us/join')}
+    ${row('meet', 'Google Meet', 'אותו מתג כמו Zoom', '', 'https://meet.google.com')}
+    <div class="row conn"><i class="ic ic-tel">📞</i><span><b>חיוג</b><small>כשיש באירוע מספר טלפון</small></span><button type="button" class="tgl ${on('cCall') ? 'on' : ''}" data-conn="cCall" aria-label="חיוג"></button></div>
+    <div class="row conn"><i class="ic ic-tel">⛅</i><span><b>מזג אוויר</b><small>${st.prefs.city ? esc(st.prefs.city.name) + ' ✓' : 'כותבים עיר'}</small></span></div>
+    <div class="row"><input id="wxCity" placeholder="עיר, למשל ראש העין" value="${esc(st.prefs.city ? st.prefs.city.name : '')}" style="flex:1"><button type="button" class="try" id="wxOk">שמירה</button></div>
+    <div id="wxList"></div>`);
+  body.onclick = async (e) => {
+    const t = e.target.closest('[data-try]'); if (t) { window.open(t.dataset.try, '_blank'); return; }
+    const c = e.target.closest('[data-conn]'); if (c) { st.prefs[c.dataset.conn] = !on(c.dataset.conn); c.classList.toggle('on', on(c.dataset.conn)); savePrefs(); return; }
+    const p = e.target.closest('[data-city]'); if (p) { st.prefs.city = JSON.parse(p.dataset.city); savePrefs(); lsSet('wx', null); wxLoad(); openConn(); return; }
+    if (e.target.id !== 'wxOk') return;
+    const v = body.querySelector('#wxCity').value.trim(), list = body.querySelector('#wxList');
+    if (!v) { st.prefs.city = null; savePrefs(); openConn(); return; }
+    try {
+      const j = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=he&name=' + encodeURIComponent(v))).json();
+      let found = (j.results || []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude, where: [r.admin1, r.country].filter(Boolean).join(', ') }));
+      if (!found.some((r) => r.name === v)) {
+        const o = await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&featuretype=settlement&addressdetails=1&accept-language=he&q=' + encodeURIComponent(v))).json();
+        const seen = new Set();
+        found = o.map((r) => ({ name: r.name, lat: +r.lat, lon: +r.lon, where: [r.address.state, r.address.country].filter(Boolean).join(', ') })).concat(found).filter((r) => { const k = r.name + Math.round(r.lat * 10) + Math.round(r.lon * 10); return !seen.has(k) && seen.add(k); });
+      }
+      list.innerHTML = found.map((r) => `<button type="button" class="row" style="width:100%" data-city="${esc(JSON.stringify({ name: r.name, lat: r.lat, lon: r.lon }))}">${esc(r.name)} · ${esc(r.where)}</button>`).join('') || '<div class="hint">לא נמצאה עיר כזאת. לנסות איות אחר.</div>';
+    } catch (err) { toast('אין חיבור לאינטרנט'); }
+  };
+}
+
+// ---------- יומנים חדשים ----------
+async function newCalendar() {
+  const body = subSheet('יומן אישי חדש', `<div class="row"><input id="ncName" placeholder="שם, למשל עבודה" style="flex:1" autocomplete="off"></div>
+    <div class="row stack"><label>צבע</label><div class="colors" id="ncCol">${PALETTE.map((c, i) => `<i data-c="${c}" class="${i ? '' : 'on'}" style="background:${c}"></i>`).join('')}</div></div>
+    <button type="button" class="wa" id="ncOk">יצירת היומן</button><div class="hint">יומן אישי נשמר בטלפון הזה בלבד (בלי גיבוי לגוגל). לגיבוי ולשיתוף: "יומן משותף".</div>`, openCalendars);
+  let color = PALETTE[0];
+  body.onclick = async (e) => {
+    const c = e.target.closest('[data-c]'); if (c) { color = c.dataset.c; body.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === c)); return; }
+    if (e.target.id !== 'ncOk') return;
+    const name = body.querySelector('#ncName').value.trim(); if (!name) { toast('צריך לכתוב שם'); return; }
+    try { const r = await cal.createCalendar(name, color); st.calVis[r.id] = true; lsSet('calVis', st.calVis); st.cals = await cal.calendars(); toast('היומן נוצר'); openCalendars(); } catch (err) { toast('לא הצלחתי ליצור את היומן. ייתכן שצריך להתקין את הגרסה החדשה'); }
+  };
+}
+function sharedCalendar() {
+  const step = (n, t, d) => `<div class="step"><i>${n}</i><span><b>${t}</b><small>${d}</small></span></div>`;
+  const body = subSheet('יומן משותף', `<div class="calbox">
+      ${step(1, 'יוצרים יומן', 'לוחצים על הכפתור למטה, נכנסים ל-Google, כותבים שם (למשל "משפחה") ולוחצים "יצירת יומן".')}
+      ${step(2, 'מוסיפים אנשים', 'בהגדרות היומן החדש: "שיתוף עם אנשים", ומוסיפים את המייל של כל אחד.')}
+      ${step(3, 'בוחרים מה מותר להם', 'רק לראות, או גם לשנות ולהוסיף אירועים.')}
+    </div>
+    <button type="button" class="wa" id="scGo">יצירת יומן משותף ב-Google</button><div class="hint">עושים פעם אחת. השיתוף נעשה באתר של Google ולא מתוך אפליקציה, ואם לא נוח בטלפון, מהמחשב. אחרי כמה דקות היומן מופיע כאן אצל כולם.</div>`, openCalendars);
+  body.querySelector('#scGo').onclick = () => window.open('https://calendar.google.com/calendar/u/0/r/settings/createcalendar', '_blank');
+}
+
+const doneKey = (e) => e.id + '|' + e.begin;
+const isDone = (e) => ls('done', []).includes(doneKey(e));
+function toggleDone(k) { const l = ls('done', []); lsSet('done', (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]).slice(-2000)); }
+function shareText(title, start, all, loc) {
+  const d = new Date(start), u = all;
+  const day = `יום ${DAYS[u ? d.getUTCDay() : d.getDay()]}, ${u ? d.getUTCDate() : d.getDate()} ${MONTHS_SHORT[u ? d.getUTCMonth() : d.getMonth()]}`;
+  return [title, day + (all ? '' : ' בשעה ' + timeStr(start)), loc ? loc : '', loc && !linkIn(loc) ? 'ניווט: ' + navUrl('waze', loc) : ''].filter(Boolean).join('\n');
+}
+
 // ---------- רשימת היום ----------
 function dayItemsHtml(y, m, d) {
   const hs = holsOf(y, m, d), list = byDay.get(key(y, m, d)) || [];
+  const card = zRowsHtml(y, m, d);
   let html = '';
-  for (const e of list) html += `<button class="ev" data-id="${e.id}"><i style="background:${e.color}"></i><div><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}${ls('attIds', []).includes(e.id) ? ' · 📎' : ''}</div></div></button>`;
-  for (const x of hs) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
+  const fastShown = card.includes('zcard fast');
+  html += card;
+  for (const x of [...hs].sort((x, z) => (x.type === 'rc') - (z.type === 'rc')).filter((h) => !(fastShown && (h.type === 'fast' || h.key === 'YK' || h.key === 'EYK')))) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
+  for (const e of list) html += `<button class="ev${isDone(e) ? ' done' : ''}" data-id="${e.id}"><i style="background:${e.color}"></i><div class="evx"><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}${ls('attIds', []).includes(e.id) ? ' · 📎' : ''}</div></div>${e.location && on('cWaze') ? `<span class="evnav" data-go="${esc(e.location)}" role="button" aria-label="ניווט ב-Waze">${ic('waze')}</span>` : ''}<span class="evok" data-done="${doneKey(e)}" role="button" aria-label="סימון בוצע">✓</span></button>`;
   return html || '<div class="none">אין אירועים ביום הזה</div>';
 }
 function renderDayPanel() {
   const { y, m, d } = st.sel, h = hebDate(y, m, d);
-  $('d').innerHTML = `<div class="dt"><b>${d}</b><span>יום ${DAYS[dow(y, m, d)]}${st.prefs.heb ? ' · ' + gematria(h.day) + ' ' + HE_MONTH[h.month] : ''}</span></div><div class="list">${dayItemsHtml(y, m, d)}</div>`;
+  $('d').innerHTML = `<div class="dt"><b>${d}</b><span>יום ${DAYS[dow(y, m, d)]}${st.prefs.heb ? ' · ' + gematria(h.day) + ' ' + HE_MONTH[h.month] : ''}</span>${wxText(y, m, d)}</div><div class="list">${dayItemsHtml(y, m, d)}</div>`;
   $('addLbl').textContent = `הוסף ב-${d} ${MONTHS_SHORT[m - 1]}`;
 }
 
@@ -308,6 +593,7 @@ function renderWeek() {
   for (let i = 0; i < 7; i++) {
     const c = addDays(s.y, s.m, s.d, i), dw = dow(c.y, c.m, c.d);
     html += `<div class="wd ${same(c, today) ? 'tod' : ''} ${same(c, st.sel) ? 'sel' : ''}" data-y="${c.y}" data-mo="${c.m}" data-d="${c.d}"><div class="wh"><b>${c.d}</b><span>${DOW_SHORT[dw]}</span>${st.prefs.heb ? `<small>${hebLabel(c.y, c.m, c.d, c.d === 1)}</small>` : ''}</div><div class="wl">`;
+    for (const x of marksOf(c.y, c.m, c.d)) html += `<i class="pill z-${x.kind}">${x.kind === 'par' ? 'פרשת ' + esc(x.text) : esc(x.text) + '<small>' + x.t + '</small>'}</i>`;
     for (const h of holsOf(c.y, c.m, c.d)) html += `<i class="pill" style="background:${h.grp ? TYPE_COLOR.hol : TYPE_COLOR[h.type]}">${esc(h.name)}</i>`;
     for (const e of byDay.get(key(c.y, c.m, c.d)) || []) html += `<button class="pill ev" data-id="${e.id}" style="background:${e.color}">${esc(e.title || '(ללא כותרת)')}<small>${e.allDay ? '' : timeStr(e.begin)}</small></button>`;
     html += '</div></div>';
@@ -321,8 +607,11 @@ function renderDayView() {
 }
 
 // ---------- ציור ראשי ----------
+let marksSig = '', widgetTimer = 0; // נתוני היישומונים נשלחים אחרי שהדפדוף נרגע, כדי לא לעכב אותו
+const widgetSoon = () => { clearTimeout(widgetTimer); widgetTimer = setTimeout(() => { if (st.granted) cal.widgetData(visibleCals().map((c) => c.id), widgetHols()); }, 1200); };
 async function render(reload = true, dir = 0) {
-  if (reload) { planSoon(); if (st.granted) cal.widgetCalendars(visibleCals().map((c) => c.id)); }
+  const sig = JSON.stringify(st.prefs); if (sig !== marksSig) { marksSig = sig; marksCache.clear(); }
+  if (reload) { planSoon(); widgetSoon(); }
   indexEvents(); renderHeader(); renderDow();
   $('hdl').style.display = st.view === 'month' && st.prefs.scroll !== 'cont' ? '' : 'none';
   if (st.view === 'month') {
@@ -333,8 +622,8 @@ async function render(reload = true, dir = 0) {
       g.animate([{ height: was + 'px' }, { height: g.offsetHeight + 'px' }], { duration: 300, easing: EASE }).onfinish = () => { g.classList.remove('moving'); setRh(mv.rh, mv.weeks.length); };
     }
     if (dir) $('g').animate([{ transform: `translateX(${dir > 0 ? -36 : 36}px)`, opacity: 0.15 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
-    if (reload) { if (await loadRange()) { indexEvents(); fillAll($('g'), capFor(mv.rh)); } }
     renderDayPanel();
+    if (reload) { if (await loadRange()) { indexEvents(); fillAll($('g'), capFor(mv.rh)); renderDayPanel(); } }
   } else {
     if (reload) { if (!(await loadRange())) return; indexEvents(); }
     ({ year: renderYear, week: renderWeek, day: renderDayView })[st.view]();
@@ -342,7 +631,8 @@ async function render(reload = true, dir = 0) {
   }
   $('addLbl').textContent = `הוסף ב-${st.sel.d} ${MONTHS_SHORT[st.sel.m - 1]}`;
 }
-async function setView(v) {
+async function setView(v, back) {
+  if (!back && v !== st.view) { viewStack.push(st.view); if (viewStack.length > 20) viewStack.shift(); guard(); }
   if (v !== st.view) $('g').animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,.7,.25,1)' });
   st.view = v;
   if (v === 'year') st.y = st.sel.y;
@@ -352,19 +642,21 @@ async function setView(v) {
 const VIEWS = ['year', 'month', 'week', 'day'];
 const zoom = (dir) => { const i = VIEWS.indexOf(st.view) + dir; if (i >= 0 && i < VIEWS.length) setView(VIEWS[i]); };
 
-let sliding = false;
+let sliding = false, pending = null; // מעבר חודש שעדיין באנימציה
+function flush() { if (pending) { const p = pending; pending = null; clearTimeout(p.id); p.run(); } $('g').getAnimations().forEach((x) => x.finish()); }
+const later = (run, ms) => { pending = { run, id: setTimeout(() => { pending = null; run(); }, ms) }; };
 // מעבר חודש עם החצים: אותה גלישה כמו בהחלקה עם האצבע
 function slideMonth(n) {
   const g = $('g'), W = g.clientWidth || 360;
   sliding = true;
   const p = monthPane(n); g.appendChild(p);
   g.classList.add('moving');
-  g.style.willChange = 'transform'; g.style.transition = `transform .32s ${EASE}, height .32s ${EASE}`;
-  requestAnimationFrame(() => requestAnimationFrame(() => { g.style.transform = `translateX(${n > 0 ? W : -W}px)`; g.style.height = p.dataset.h + 'px'; }));
-  setTimeout(() => { g.style.transition = ''; g.style.transform = ''; g.style.willChange = ''; g.classList.remove('moving'); g.querySelectorAll(':scope > .pane').forEach((x) => x.remove()); sliding = false; step(n, true); }, 360);
+  g.style.willChange = 'transform'; g.style.transition = `transform .2s ${EASE}, height .2s ${EASE}`;
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!sliding) return; g.style.transform = `translateX(${n > 0 ? W : -W}px)`; g.style.height = p.dataset.h + 'px'; }));
+  later(() => { g.style.transition = ''; g.style.transform = ''; g.style.willChange = ''; g.classList.remove('moving'); g.querySelectorAll(':scope > .pane').forEach((x) => x.remove()); sliding = false; step(n, true); }, 230);
 }
 function step(n, still) {
-  if (!still && st.view === 'month' && st.prefs.scroll === 'swipe') { if (!sliding) slideMonth(n); return; }
+  if (!still && st.view === 'month' && st.prefs.scroll === 'swipe') { flush(); slideMonth(n); return; }
   if (st.view === 'month') {
     let m = st.m + n, y = st.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
     if (st.prefs.scroll === 'cont') { scrollToMonth(y, m); return; }
@@ -407,13 +699,19 @@ $('g').addEventListener('scroll', () => {
 }, { passive: true });
 
 // ---------- החלקה בין חודשים: הדף זז עם האצבע ורואים את החודש השכן ----------
+const nmaxFor = (rows) => Math.max(1, ((availGridHeight() - 6) / rows - 4 - PADPX - FOOTPX() - HEADPX()) / SLOTPX());
 function monthPane(n) {
   let m = st.m + n, y = st.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
   const sy = st.y, sm = st.m, sel = st.sel; st.y = y; st.m = m; st.sel = { y, m, d: Math.min(sel.d, new Date(y, m, 0).getDate()) };
   const p = document.createElement('div'); p.className = 'pane';
-  const rows = monthRows(y, m); p.dataset.h = gridH(rows.length);
+  const rows = monthRows(y, m);
+  // לכל חודש הגובה שלו (5 או 6 שורות): החלונית נבנית כבר בגודל הסופי, אז אין קפיצה בסוף המעבר
+  const sv = { rh: mv.rh, stride: mv.stride, nmax: mv.nmax, weeks: mv.weeks };
+  mv.weeks = rows; mv.nmax = nmaxFor(rows.length); mv.rh = levels()[curLevel()]; mv.stride = mv.rh + 4;
+  p.dataset.h = gridH(rows.length); p.style.setProperty('--rh', mv.rh + 'px');
   p.innerHTML = rows.map((w) => `<div class="wk">${Array.from({ length: 7 }, (_, i) => cellHtml(addDays(w.y, w.m, w.d, i))).join('')}</div>`).join('');
   fillAll(p, capFor(mv.rh));
+  Object.assign(mv, sv);
   st.y = sy; st.m = sm; st.sel = sel;
   p.style.left = n > 0 ? '-100%' : '100%';
   return p;
@@ -427,9 +725,9 @@ function monthPane(n) {
   const swipeEnd = (commitDir) => {
     const W = g.clientWidth || 360, h0 = sw ? sw.h0 : g.offsetHeight, next = sw && commitDir ? sw.panes[commitDir] : null; sw = null; cancelAnimationFrame(raf);
     const clean = () => { g.style.transition = ''; g.style.transform = ''; g.style.willChange = ''; g.classList.remove('moving'); g.querySelectorAll(':scope > .pane').forEach((x) => x.remove()); };
-    g.style.transition = `transform .28s ${EASE}, height .28s ${EASE}`;
-    if (commitDir) { g.style.transform = `translateX(${commitDir > 0 ? W : -W}px)`; if (next) g.style.height = next.dataset.h + 'px'; setTimeout(() => { clean(); step(commitDir, true); }, 290); }
-    else { g.style.transform = 'translateX(0)'; g.style.height = h0 + 'px'; setTimeout(clean, 290); }
+    g.style.transition = `transform .18s ${EASE}, height .18s ${EASE}`;
+    if (commitDir) { g.style.transform = `translateX(${commitDir > 0 ? W : -W}px)`; if (next) g.style.height = next.dataset.h + 'px'; later(() => { clean(); step(commitDir, true); }, 190); }
+    else { g.style.transform = 'translateX(0)'; g.style.height = h0 + 'px'; later(clean, 190); }
   };
   const hold = (ms) => { swallow = true; setTimeout(() => (swallow = false), ms); };
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y)?.closest('.c'); return el && g.contains(el) ? el : null; };
@@ -439,16 +737,22 @@ function monthPane(n) {
     g.querySelectorAll('.c').forEach((el) => el.classList.toggle('rng', +el.dataset.k >= lo && +el.dataset.k <= hi));
   };
   const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  let heldAt = null;
+  const release = () => { if (!heldAt) return; heldAt.removeEventListener('touchmove', onMove); heldAt.removeEventListener('touchend', onEnd); heldAt.removeEventListener('touchcancel', onCancel); heldAt = null; };
   g.addEventListener('touchstart', (e) => {
+    release(); heldAt = e.target;
+    heldAt.addEventListener('touchmove', onMove, { passive: false }); heldAt.addEventListener('touchend', onEnd, { passive: true }); heldAt.addEventListener('touchcancel', onCancel, { passive: true });
     if (e.touches.length === 2) { clearTimeout(timer); drag = false; t0 = null; if (st.prefs.pinch) pinch = { d0: dist(e), done: false }; return; }
     if (e.touches.length !== 1) return;
+    if (g.classList.contains('sizing') && !g.classList.contains('snap')) { clearTimeout(timer); t0 = null; return; }
+    flush(); // החלקה חדשה בזמן שהקודמת עוד זזה: מסיימים אותה מיד
     pinch = null; // אחרי צביטה שמחקה את התא, שלא תיבלע הלחיצה הבאה
     const p = e.touches[0]; t0 = { x: p.clientX, y: p.clientY }; drag = false;
     a = b = st.view === 'month' ? cellAt(p.clientX, p.clientY) : null; t0.t = Date.now();
     clearTimeout(timer);
     if (a) timer = setTimeout(() => { drag = true; navigator.vibrate?.(15); mark(); }, 320);
   }, { passive: true });
-  g.addEventListener('touchmove', (e) => {
+  const onMove = (e) => {
     if (pinch && e.touches.length === 2) { const r = dist(e) / pinch.d0; if (!pinch.done && (r > 1.35 || r < 0.72)) { pinch.done = true; hold(400); zoom(r > 1 ? 1 : -1); } return; }
     if (!t0) return;
     const p = e.touches[0];
@@ -469,8 +773,9 @@ function monthPane(n) {
         });
       }
     }
-  }, { passive: false });
-  g.addEventListener('touchend', (e) => {
+  };
+  const onEnd = (e) => {
+    if (!e.touches.length) release();
     clearTimeout(timer);
     if (pinch) { if (e.touches.length === 0) { pinch = null; t0 = null; hold(300); } return; }
     if (!t0) return;
@@ -478,7 +783,7 @@ function monthPane(n) {
     if (sw) {
       const W = g.clientWidth || 360, v = Math.abs(dx) / Math.max(1, Date.now() - t0.t);
       hold(300); t0 = null; drag = false;
-      swipeEnd(Math.abs(dx) > W * 0.25 || (Math.abs(dx) > 40 && v > 0.45) ? (dx > 0 ? 1 : -1) : 0);
+      swipeEnd(Math.abs(dx) > W * 0.2 || (Math.abs(dx) > 25 && v > 0.35) ? (dx > 0 ? 1 : -1) : 0);
       return;
     }
     if (drag && a && b) {
@@ -491,8 +796,8 @@ function monthPane(n) {
       hold(300); step(dx > 0 ? 1 : -1);
     }
     t0 = null; drag = false;
-  }, { passive: true });
-  g.addEventListener('touchcancel', () => { if (sw) swipeEnd(0); clearTimeout(timer); t0 = null; drag = false; pinch = null; g.querySelectorAll('.rng').forEach((el) => el.classList.remove('rng')); }, { passive: true });
+  };
+  const onCancel = () => { release(); if (sw) swipeEnd(0); clearTimeout(timer); t0 = null; drag = false; pinch = null; g.querySelectorAll('.rng').forEach((el) => el.classList.remove('rng')); };
   g.addEventListener('click', (e) => {
     if (swallow) return;
     const ev = e.target.closest('button.ev'); if (ev) { openEditor({ id: Number(ev.dataset.id) }); return; }
@@ -514,7 +819,7 @@ function monthPane(n) {
 
 // ---------- ידית למתיחת גובה הימים: גוררים למטה כדי להגדיל, למעלה כדי להקטין. נעצר רק על מספר שלם של פסי משימה ----------
 (function handle() {
-  const h = $('hdl'); let y0 = null, y = 0, g0 = 0, n0 = 1, cap = 0, moved = false, frame = 0, anim = 0;
+  const h = $('hdl'); let y0 = null, y = 0, rh0 = 0, lv0 = 2, lv = 2, moved = false;
   const can = () => st.view === 'month' && st.prefs.scroll !== 'cont';
   // כל המלבן שמתחת ללוח הוא ידית: הפס, הרווח, והתאריך של היום הנבחר
   const inZone = (e) => { // לפי מקום האצבע ולא לפי האלמנט: בשוליים הטלפון מייחס לפעמים את הנגיעה ללוח שמעל
@@ -522,38 +827,46 @@ function monthPane(n) {
     const r = h.getBoundingClientRect(), t = $('d').querySelector(':scope > .dt');
     return e.clientY >= r.top - 10 && e.clientY <= Math.max(r.bottom + 14, t ? t.getBoundingClientRect().bottom + 8 : 0);
   };
-  const apply = (nf) => { // גובה רציף לפי האצבע; פס נוסף או יורד רק כשיש לו מקום שלם, כך ששום דבר לא נחתך
-    mv.nf = nf; setRh(rhFor(nf), mv.weeks.length);
-    const c = capFor(mv.rh); if (c !== cap) { cap = c; fillAll($('g'), c); }
-  };
+  // הלוח זז רציף עם האצבע. התוכן מצויר לפי המדרגה שכבר "נכנסה" (תמיד מתאים, אף פעם לא גולש),
+  // ולכן מצויר מחדש רק במעבר בין מדרגות. בעזיבה הלוח ננעל על מדרגה.
+  let frame = 0, speed = 0, lastY = 0, lastT = 0, pid = null, done = 0;
+  const content = (n) => { if (n === lv) return; lv = n; const real = mv.rh; mv.rh = levels()[n]; fillAll($('g')); mv.rh = real; };
+  const fits = (rh) => levels().reduce((best, v, i) => (rh >= v - 1 ? i : best), 0);
   const move = () => {
     frame = 0; if (y0 == null) return;
-    const nf = ((g0 + (y - y0) - 6) / mv.weeks.length - 4 - PADPX - HEADPX()) / SLOTPX();
-    apply(Math.max(1, Math.min(mv.nmax, nf)));
+    const L = levels(), raw = Math.round(Math.max(L[0], Math.min(L[3], rh0 + ((y - y0) / mv.weeks.length) * 1.6)));
+    if (raw === mv.rh) return;
+    const n = fits(raw);
+    if (n < lv) content(n); // מתכווצים: קודם מקטינים את התוכן
+    setRh(raw, mv.weeks.length);
+    if (n > lv) content(n);
   };
+  const settle = (n) => { setRh(levels()[n], mv.weeks.length); lv = -1; content(n); };
   document.addEventListener('pointerdown', (e) => {
     if (!can() || !e.isPrimary || !inZone(e)) return;
-    cancelAnimationFrame(anim); y0 = y = e.clientY; moved = false; g0 = $('g').offsetHeight;
-    n0 = (mv.rh - PADPX - HEADPX()) / SLOTPX(); mv.nf = n0; cap = capFor(mv.rh);
-    h.classList.add('on'); $('g').classList.add('sizing');
+    clearTimeout(done); $('g').getAnimations().forEach((x) => x.finish()); // תנועה חדשה מיד אחרי קודמת: מסיימים את הקודמת
+    pid = e.pointerId; y0 = y = lastY = e.clientY; lastT = e.timeStamp; speed = 0; moved = false; rh0 = mv.rh; lv = lv0 = curLevel(); document.querySelector('.tip.float')?.remove();
+    h.classList.add('on'); $('g').classList.remove('snap'); $('g').classList.add('sizing');
   });
   document.addEventListener('pointermove', (e) => {
-    if (y0 == null || !e.isPrimary) return;
-    y = e.clientY; if (Math.abs(y - y0) > 4) moved = true;
-    if (moved && !frame) frame = requestAnimationFrame(move); // ציור אחד בכל פריים של המסך
+    if (y0 == null || e.pointerId !== pid) return;
+    y = e.clientY; if (!moved && Math.abs(y - y0) > 4) { moved = true; try { h.setPointerCapture(pid); } catch (err) { /* האצבע כבר עלתה */ } }
+    if (e.timeStamp > lastT) { speed = (y - lastY) / (e.timeStamp - lastT); lastY = y; lastT = e.timeStamp; }
+    if (moved && !frame) frame = requestAnimationFrame(move);
   });
-  const end = () => {
-    if (y0 == null) return;
-    cancelAnimationFrame(frame); if (moved) move(); frame = 0; y0 = null; h.classList.remove('on');
+  const end = (e) => {
+    if (y0 == null || e.pointerId !== pid) return;
+    if (frame) { cancelAnimationFrame(frame); move(); }
+    const dy = y - y0; y0 = null; h.classList.remove('on');
     if (!moved) { $('g').classList.remove('sizing'); return; }
-    // גם משיכה קצרה מזיזה צעד שלם בכיוון הגרירה, ואז הלוח גולש למקום
-    const d = mv.nf - n0, base = Math.round(n0);
-    let target = Math.abs(d) < 0.15 ? base : d > 0 ? Math.max(base + 1, Math.round(mv.nf)) : Math.min(base - 1, Math.round(mv.nf));
-    target = Math.max(1, Math.min(mv.nmax, target));
-    st.prefs.slots2 = target; savePrefs();
-    const from = mv.nf, t0 = performance.now(), dur = 280;
-    const tick = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)); apply(from + (target - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) anim = requestAnimationFrame(tick); else $('g').classList.remove('sizing'); };
-    anim = requestAnimationFrame(tick);
+    const L = levels(), flick = e.timeStamp - lastT < 90 && Math.abs(speed) > 0.35 ? Math.sign(speed) : 0; // תנועה מהירה ממשיכה למדרגה הבאה
+    let n = L.reduce((best, v, i) => (Math.abs(v - mv.rh) < Math.abs(L[best] - mv.rh) ? i : best), 0);
+    if (flick > 0 && L[n] < mv.rh + 1) n = Math.min(4, n + 1);
+    if (flick < 0 && L[n] > mv.rh - 1) n = Math.max(0, n - 1);
+    if (n === lv0 && Math.abs(dy) > 25) n = Math.max(0, Math.min(4, lv0 + Math.sign(dy))); // גם משיכה קצרה מזיזה מדרגה
+    $('g').classList.add('snap'); settle(n);
+    st.prefs.lvl = n; delete st.prefs.slots2; savePrefs();
+    done = setTimeout(() => $('g').classList.remove('sizing', 'snap'), 200);
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
 })();
@@ -564,11 +877,50 @@ const REPEATS = [['', 'לא חוזר'], ['FREQ=DAILY', 'כל יום'], ['FREQ=WE
 const dstr = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 const sheet = () => $('sheet');
 let sheetPushed = false;
-const showSheet = () => { sheet().hidden = false; if (!sheetPushed) { sheetPushed = true; history.pushState({ sheet: 1 }, ''); } };
+const guard = () => { if (!sheetPushed) { sheetPushed = true; history.pushState({ sheet: 1 }, ''); } };
+const showSheet = () => { sheet().hidden = false; guard(); };
 let subBack = null; // בתוך תת-מסך, כפתור החזרה של הטלפון חוזר צעד אחד
-const closeSheet = () => { subBack = null; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; if (sheetPushed) { sheetPushed = false; history.back(); } };
-window.addEventListener('popstate', () => { const pm = document.querySelector('.pickm'); if (pm) { pm.dispatchEvent(new Event('cancel')); history.pushState({ sheet: 1 }, ''); return; } if (!sheet().hidden && subBack) { const f = subBack; subBack = null; history.pushState({ sheet: 1 }, ''); f(); return; } if (!sheet().hidden) { sheetPushed = false; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; render(); } });
+const closeSheet = () => { subBack = null; sheet().hidden = true; sheet().innerHTML = ''; sheet().onchange = null; sheet().onclick = null; };
+// ---------- "חזור": תמיד מסך אחד אחורה; במסך הבית לחיצה פעמיים יוצאת ----------
+const viewStack = []; // התצוגות שעברנו בהן (חודש, שבוע, יום, שנה)
+let exitAt = 0;
+function handleBack() {
+  const pm = document.querySelector('.pickm'); if (pm) { pm.dispatchEvent(new Event('cancel')); pm.remove(); return true; }
+  const menu = document.querySelector('.evmenu'); if (menu) { menu.remove(); return true; }
+  if (!sheet().hidden) { const x = $('shX'); if (x) x.click(); else { closeSheet(); render(); } return true; }
+  if (viewStack.length) { setView(viewStack.pop(), true); return true; }
+  return false;
+}
+cal.onBack(() => {
+  if (handleBack()) { exitAt = 0; return; }
+  if (Date.now() - exitAt < 2500) { exitAt = 0; cal.exitApp(); return; }
+  exitAt = Date.now(); toast('לחיצה נוספת על "חזור" תסגור את האפליקציה');
+});
+// דפדפן ואייפון (והתקנות ישנות): "חזור" של הדפדפן
+window.addEventListener('popstate', () => {
+  sheetPushed = false;
+  if (handleBack()) { guard(); return; }
+  if (!cal.NATIVE) { toast('לחיצה נוספת על "חזור" תסגור את האפליקציה'); setTimeout(guard, 2500); }
+});
+if (!cal.NATIVE) document.addEventListener('pointerdown', guard); // הדפדפן מקבל "שומר" רק אחרי נגיעה
 const tpls = () => tplCache || (tplCache = ls('tpl', {}));
+// רק מה שאישרת (או הוספת ידנית) נחשב "שמור". שאר הרשומות מחזיקות רק את הקיצור למשבצת
+const savedNames = () => Object.keys(tpls()).filter((n) => tpls()[n] && tpls()[n].ok);
+// אותו אירוע בפעם השנייה: שואלים אם לשמור אותו להשלמה אוטומטית
+async function offerSave(title, t, evId) {
+  const seen = ls('seen', {}); seen[title] = (seen[title] || 0) + 1; lsSet('seen', seen);
+  if ((tpls()[title] || {}).ok || ls('tplNo', []).includes(title)) return;
+  let twice = seen[title] >= 2;
+  if (!twice) { try { const l = await cal.events(Date.now() - 365 * 864e5, Date.now() + 365 * 864e5); twice = l.some((e) => e.title === title && String(e.id) !== String(evId)); } catch (e) { /* לא קריטי */ } }
+  if (!twice) return;
+  const when = t.allDay ? 'יום שלם' : '\u2066' + t.start + ' – ' + timeStr(new Date(2000, 0, 1, +t.start.slice(0, 2), +t.start.slice(3) + t.durMin).getTime()) + '\u2069';
+  const lines = [when, t.location && '📍 ' + t.location, repText(t.rrule), t.alert && alertText(t.alert)].filter(Boolean);
+  const m = popup(`<div class="mq">לשמור את זה לפעם הבאה?</div><div class="keep" style="border-color:${t.color}"><i style="background:${t.color}"></i><b>${esc(title)}</b>${lines.map((x) => `<small>${esc(x)}</small>`).join('')}</div><div class="hint">בפעם הבאה שתתחיל לכתוב את השם, הכול ימולא בלחיצה.</div><button data-y class="acc">כן, לשמור</button><button data-n>לא, תודה</button>`);
+  const no = () => { const l = ls('tplNo', []); l.push(title); lsSet('tplNo', l.slice(-200)); };
+  m.addEventListener('cancel', no);
+  m.querySelector('[data-n]').onclick = () => m.dispatchEvent(new Event('cancel'));
+  m.querySelector('[data-y]').onclick = () => { m.remove(); const all = tpls(); all[title] = { ...all[title], ...t, short: (all[title] || {}).short, ok: true }; lsSet('tpl', all); toast('נשמר ברשימת השמורים'); };
+}
 const alertText = (v) => (ALERTS.find((a) => a[0] === String(v)) || ['', ''])[1];
 const repText = (v) => { const r = REPEATS.find((x) => x[0] === v); return r && r[0] ? r[1] : ''; };
 
@@ -580,7 +932,7 @@ async function openEditor(opt) {
     const s = opt.range ? opt.range.s : st.sel, f = opt.range ? opt.range.f : st.sel;
     const multi = !!opt.range && !same(s, f);
     const h = Math.min(23, Math.max(8, new Date().getHours() + 1));
-    ev = { title: '', allDay: multi, begin: new Date(s.y, s.m - 1, s.d, h, 0).getTime(), end: new Date(f.y, f.m - 1, f.d, h + 1, 0).getTime(), color: PALETTE[5], alerts: [60], rrule: '', location: '', notes: '', calendarId: ls('lastCal', null), _s: s, _f: f };
+    ev = opt.pre ? { color: PALETTE[5], alerts: [60], calendarId: ls('lastCal', null), ...opt.pre } : { title: '', allDay: multi, begin: new Date(s.y, s.m - 1, s.d, h, 0).getTime(), end: new Date(f.y, f.m - 1, f.d, h + 1, 0).getTime(), color: PALETTE[5], alerts: [60], rrule: '', location: '', notes: '', calendarId: ls('lastCal', null), _s: s, _f: f };
   }
   const writable = st.cals.filter((c) => c.writable && (calVisible(c) || c.id === ev.calendarId));
   // אירוע חדש נשמר תמיד בחשבון הגוגל הראשי, כדי שיעבור לכל טלפון בלי לבחור כלום
@@ -604,16 +956,21 @@ async function openEditor(opt) {
     <div class="two"><div class="row stack"><label>התחלה</label><input type="date" id="fSd" value="${sd}"><input type="time" id="fSt" value="${stm}"></div>
     <div class="row stack"><label>סיום</label><input type="date" id="fEd" value="${ed}"><input type="time" id="fEt" value="${etm}"></div></div>
     <div class="row stack"><label>צבע</label><div class="colors" id="fCol">${PALETTE.map((c) => `<i data-c="${c}" class="${c.toLowerCase() === (ev.color || '').toLowerCase() ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div></div>
-    <div class="row"><label>התראה</label><select id="fAl">${alertOpts.map(([v, t]) => `<option value="${v}" ${v === alert0 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div class="row"><label>חזרה</label><select id="fRep">${repOpts.map(([v, t]) => `<option value="${esc(v)}" ${v === ev.rrule ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div class="row"><label>מיקום</label><input id="fLoc" value="${esc(ev.location)}" placeholder="מיקום"></div>
-    ${writable.length > 1 && !opt.id ? `<div class="row"><label>איפה לשמור</label><select id="fCal">${[...writable].sort((x, z) => (z === home) - (x === home)).map((c) => `<option value="${c.id}" ${c.id === ev.calendarId ? 'selected' : ''}>${esc(calName(c, home))}</option>`).join('')}</select></div><div class="hint where" id="fWhere"></div>` : `<input type="hidden" id="fCal" value="${ev.calendarId ?? ''}">`}
-    <div class="row stack notes"><label>הערות</label><textarea id="fNote" placeholder="כתוב כאן…">${esc(ev.notes)}</textarea>
+    <div class="two pair">
+    <div class="row stack" ${window.__WEBAPP ? 'hidden' : ''}><label>התראה</label><select id="fAl">${alertOpts.map(([v, t]) => `<option value="${v}" ${v === alert0 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="row stack"><label>חזרה</label><select id="fRep">${repOpts.map(([v, t]) => `<option value="${esc(v)}" ${v === ev.rrule ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    </div>
+    <div class="row stack"><label>מיקום</label><textarea id="fLoc" rows="2" enterkeyhint="enter" placeholder="כתובת או קישור מ-Waze">${esc(ev.location)}</textarea></div>
+    ${navTiles()}
+    <div class="navt wrap" id="fJoin"></div>
+    ${writable.length > 1 && !opt.id ? `<div class="row"><label>יומן</label><select id="fCal">${[...writable].sort((x, z) => (z === home) - (x === home)).map((c) => `<option value="${c.id}" ${c.id === ev.calendarId ? 'selected' : ''}>${esc(calName(c, home))}</option>`).join('')}</select></div><div class="hint where" id="fWhere"></div>` : `<input type="hidden" id="fCal" value="${ev.calendarId ?? ''}">`}
+    <div class="row stack notes"><label>הערות</label><textarea id="fNote" enterkeyhint="enter" placeholder="כתוב כאן…">${esc(ev.notes)}</textarea>
       <div class="thumbs" id="attBox"></div>
       <button type="button" class="attAdd" id="attAdd">📎 צירוף תמונה</button>
       <input type="file" id="attFile" accept="image/*" multiple hidden>
       <div class="hint" id="attHint" hidden>התמונות נשמרות בטלפון הזה בלבד.</div></div>
     ${opt.id && ev.rrule ? '<div class="hint">אירוע חוזר: שינוי או מחיקה חלים על כל הסדרה.</div>' : ''}
+    ${on('cWa') ? '<button type="button" class="wa" id="shShare">שליחה לחבר ב-WhatsApp</button>' : ''}
     ${opt.id ? '<button class="del" id="shDel">מחיקת האירוע</button>' : ''}
   </div>`;
   showSheet();
@@ -634,7 +991,7 @@ async function openEditor(opt) {
     const rm = e.target.closest('[data-rm]'); if (rm) { pics.splice(+rm.dataset.rm, 1); picsTouched = true; drawPics(); return; }
     const v = e.target.closest('[data-view]'); if (v) viewPic(pics[+v.dataset.view]);
   };
-  const where = () => { const el = $('fWhere'); if (!el) return; const ok = home && +$('fCal').value === home.id && String(home.account).includes('@'); el.textContent = ok ? '✓ נשמר בגוגל שלך: יופיע גם בטלפון חדש. לא צריך לשנות כלום.' : '⚠ האירוע לא יישמר בחשבון הגוגל הראשי שלך'; el.classList.toggle('warn', !ok); };
+  const where = () => { const el = $('fWhere'); if (!el) return; const ok = home && +$('fCal').value === home.id && String(home.account).includes('@'); el.textContent = ok ? `✓ נשמר ביומן Google של ${home.account}` : '⚠ לא יישמר ביומן Google הראשי שלך'; el.classList.toggle('warn', !ok); };
   where(); if ($('fWhere')) $('fCal').addEventListener('change', where);
   let color = ev.color;
   const q = (id) => $(id);
@@ -674,11 +1031,11 @@ async function openEditor(opt) {
       const v = q('fTitle').value.trim().toLowerCase(), box = q('sug');
       if (!v) { box.hidden = true; return; }
       const T = tpls();
-      const hits = Object.keys(T).filter((n) => n.toLowerCase().startsWith(v) && n.toLowerCase() !== v).slice(0, 3);
+      const hits = savedNames().filter((n) => n.toLowerCase().startsWith(v)).slice(0, 3);
       if (!hits.length) { box.hidden = true; return; }
       box.innerHTML = hits.map((n) => {
         const t = T[n];
-        const rng = t.allDay ? 'יום שלם' : t.start ? t.start + ' – ' + timeStr(new Date(2000, 0, 1, +t.start.slice(0, 2), +t.start.slice(3) + (t.durMin || 60)).getTime()) : '';
+        const rng = t.allDay ? 'יום שלם' : t.start ? '\u2066' + t.start + ' – ' + timeStr(new Date(2000, 0, 1, +t.start.slice(0, 2), +t.start.slice(3) + (t.durMin || 60)).getTime()) + '\u2069' : '';
         const sub = [rng, repText(t.rrule), t.alert ? alertText(t.alert) : ''].filter(Boolean).join(' · ');
         return `<div data-n="${esc(n)}"><i style="background:${t.color || '#2f86b5'}"></i><span><b>${esc(n.slice(0, v.length))}</b>${esc(n.slice(v.length))}<small>${esc(sub)}</small></span></div>`;
       }).join('');
@@ -686,6 +1043,13 @@ async function openEditor(opt) {
       box.onclick = (e) => { const r = e.target.closest('[data-n]'); if (r) applyTpl(r.dataset.n, T[r.dataset.n]); };
     });
   }
+  $('sheet').querySelectorAll('.navt [data-nav]').forEach((b) => (b.onclick = () => goNav(b.dataset.nav, q('fLoc').value)));
+  const drawJoin = () => { const b = q('fJoin'); b.innerHTML = joinTiles([q('fTitle').value, q('fLoc').value, q('fNote').value].join(' ')); b.hidden = !b.innerHTML; b.querySelectorAll('[data-join]').forEach((x) => (x.onclick = () => openLink(x.dataset.join))); };
+  ['fTitle', 'fLoc', 'fNote'].forEach((f) => q(f).addEventListener('input', drawJoin)); drawJoin();
+  if (q('shShare')) q('shShare').onclick = () => {
+    const [y, m, d] = q('fSd').value.split('-').map(Number), all = q('fAll').checked, [h, mi] = (q('fSt').value || '0:0').split(':').map(Number);
+    window.open('https://wa.me/?text=' + encodeURIComponent(shareText(q('fTitle').value.trim() || 'אירוע', all ? utc(y, m, d) : new Date(y, m - 1, d, h, mi).getTime(), all, q('fLoc').value.trim())), '_blank');
+  };
   q('shOk').onclick = async () => {
     const title = q('fTitle').value.trim(), all = q('fAll').checked;
     const [sy, sm, sdy] = q('fSd').value.split('-').map(Number), [ey, em, edy] = q('fEd').value.split('-').map(Number);
@@ -696,14 +1060,19 @@ async function openEditor(opt) {
     if (!q('fCal').value) { toast('אין יומן לכתיבה. בדוק שחשבון גוגל מסונכרן בטלפון'); return; }
     const alerts = q('fAl').value === alert0 && opt.id ? (ev.alerts || []) : q('fAl').value === '' ? [] : [Number(q('fAl').value)];
     const payload = { id: opt.id, calendarId: Number(q('fCal').value), title: title || '(ללא כותרת)', start, end, allDay: all, location: q('fLoc').value.trim(), notes: q('fNote').value, rrule: q('fRep').value, color: opt.id && !ev.ownColor && color === ev.color ? undefined : color, alerts };
+    const al = q('fAl').value, shortV = q('fShort').value.trim(), touched = q('fShort').dataset.touched, stV = q('fSt').value;
     let saved;
-    try { saved = await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); return; }
+    q('shOk').disabled = true; // לחיצה כפולה לא יוצרת שני אירועים
+    try { saved = await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); if (q('shOk')) q('shOk').disabled = false; return; }
     const evId = opt.id || (saved && saved.id);
-    if (evId && q('fAl').value !== alert0) { const own = ls('nOwn', {}); own[evId] = q('fAl').value === '' ? [] : [Number(q('fAl').value)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
-    if (title) { const t = tpls(), sh = q('fShort').value.trim() || (q('fShort').dataset.touched ? '' : (t[title] || {}).short || ''); t[title] = { short: sh || undefined, color, alert: q('fAl').value, rrule: q('fRep').value, location: payload.location, allDay: all, start: all ? '' : q('fSt').value, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId }; lsSet('tpl', t); }
+    if (evId && al !== alert0) { const own = ls('nOwn', {}); own[evId] = al === '' ? [] : [Number(al)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
+    const sh = shortV || (touched ? '' : (tpls()[title] || {}).short || '');
+    if (title && (tpls()[title] || sh)) { const t = tpls(); t[title] = { ...t[title], short: sh || undefined }; lsSet('tpl', t); }
+    const keep = { color, alert: al, rrule: payload.rrule, location: payload.location, allDay: all, start: all ? '' : stV, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId };
     if (evId && picsTouched) await attSet(evId, pics);
     lsSet('lastCal', payload.calendarId);
     closeSheet(); toast('נשמר'); await render();
+    if (title && !opt.id) await offerSave(title, keep, evId);
   };
   if (opt.id) q('shDel').onclick = async () => {
     if (!(await ask(ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true))) return;
@@ -718,7 +1087,7 @@ const CAPN = window.Capacitor;
 // בטלפון אין registerPlugin (הוא קיים רק בחבילה לדפדפן), לכן לוקחים את התוסף מ-Plugins. תקלה כאן לעולם לא תפיל את האפליקציה.
 const LN = (() => { try { if (window.__LNmock) return window.__LNmock; if (!(CAPN && CAPN.isNativePlatform && CAPN.isNativePlatform())) return null; return (CAPN.Plugins && CAPN.Plugins.LocalNotifications) || (CAPN.registerPlugin ? CAPN.registerPlugin('LocalNotifications') : null); } catch (e) { return null; } })();
 const SOUNDS = [['default', 'צליל הטלפון'], ['chime', 'פעמונים'], ['bell', 'צלצול'], ['soft', 'עדין'], ['silent', 'בלי צליל']];
-const BEFORE = [[0, 'בזמן האירוע'], [10, '10 דקות לפני'], [60, 'שעה לפני'], [1440, 'יום לפני'], [2880, 'יומיים לפני'], [10080, 'שבוע לפני']];
+const BEFORE = [[0, 'בזמן האירוע'], [10, '10 דקות לפני'], [30, 'חצי שעה לפני'], [60, 'שעה לפני'], [1440, 'יום לפני'], [2880, 'יומיים לפני'], [10080, 'שבוע לפני']];
 const SITE = 'https://amitbusi10-pixel.github.io/run/calendar/';
 const befores = () => String(st.prefs.nBefore).split(',').filter((x) => x !== '').map(Number);
 const chanId = () => 'luach_' + st.prefs.nSound;
@@ -728,7 +1097,7 @@ async function ensureChannel() {
   if (s !== 'default' && s !== 'silent') c.sound = s + '.wav';
   await LN.createChannel(c);
 }
-const toLN = (n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, channelId: chanId(), smallIcon: 'ic_stat_luach', iconColor: '#E0852E', actionTypeId: 'luach', extra: { snooze: !!n.snooze } });
+const toLN = (n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, channelId: chanId(), smallIcon: 'ic_stat_luach', iconColor: '#E0852E', actionTypeId: n.loc ? 'leave' : 'luach', extra: { snooze: !!n.snooze, loc: n.loc || '' } });
 function whenText(e, begin, at) {
   const d = new Date(begin), n = new Date(at);
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
@@ -737,12 +1106,18 @@ function whenText(e, begin, at) {
 }
 async function buildNotes() {
   const now = Date.now(), end = now + 45 * 864e5, [hh, mm] = String(st.prefs.nTime).split(':').map(Number), own = ls('nOwn', {}), out = [];
-  const vis = new Set(visibleCals().map((c) => c.id));
+  const vis = new Set(visibleCals().map((c) => c.id)), days = new Map();
   for (const e of await cal.events(now - 864e5, end + 8 * 864e5)) {
     if (e.title === BK_TITLE || (st.cals.length && !vis.has(e.calendarId))) continue;
     let begin = e.begin;
     if (e.allDay) { const d = new Date(e.begin); begin = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh, mm).getTime(); }
-    for (const o of own[e.id] || befores()) {
+    let offs = own[e.id] || befores();
+    // אירוע שנוצר ממש לפני תחילתו: כל זמני ה"לפני" כבר עברו, אז מתריעים בזמן האירוע
+    if (offs.length && !e.allDay && begin > now && offs.every((o) => begin - o * 60000 <= now)) offs = [0];
+    const b = new Date(begin), k = key(b.getFullYear(), b.getMonth() + 1, b.getDate());
+    if (!days.has(k)) days.set(k, []);
+    if (!days.get(k).some((x) => x.begin === begin && x.name === e.title)) days.get(k).push({ begin, name: e.title, text: (e.allDay ? '' : timeStr(begin) + ' ') + (e.title || 'אירוע') });
+    for (const o of offs) {
       const off = e.allDay && o < 1440 ? 0 : o, at = begin - off * 60000;
       if (at > now && at <= end) out.push({ id: nid(`${e.id}|${e.begin}|${off}`), at, title: e.title || 'אירוע', body: whenText(e, begin, at) });
     }
@@ -751,8 +1126,16 @@ async function buildNotes() {
     const d = addDays(today.y, today.m, today.d, i), hs = holsOf(d.y, d.m, d.d), at = new Date(d.y, d.m - 1, d.d, hh, mm).getTime();
     if (hs.length && at > now) out.push({ id: nid('h' + key(d.y, d.m, d.d)), at, title: 'היום: ' + hs[0].name, body: hs.slice(1).map((h) => h.name).join(' · ') || 'לוח שנה' });
   }
+  if (st.prefs.nSum) {
+    const [sh, sm] = String(st.prefs.nSumTime || '07:00').split(':').map(Number);
+    for (let i = 0; i < 30; i++) {
+      const d = addDays(today.y, today.m, today.d, i), at = new Date(d.y, d.m - 1, d.d, sh, sm).getTime(), l = days.get(key(d.y, d.m, d.d));
+      if (l && at > now) out.push({ id: nid('m' + key(d.y, d.m, d.d)), at, title: `בוקר טוב, היום יש לך ${l.length}`, body: l.sort((x, y) => x.begin - y.begin).map((x) => x.text).join(' · ') });
+    }
+  }
   const seen = new Set();
-  return out.filter((n) => !seen.has(n.id) && seen.add(n.id)).sort((a, b) => a.at - b.at).slice(0, 150);
+  const once = (n) => { const k = n.at + '|' + n.title.trim(); return !seen.has(k) && seen.add(k); }; // אותו אירוע בשני יומנים: התראה אחת
+  return out.filter(once).sort((a, b) => a.at - b.at).slice(0, 150);
 }
 let planTimer = 0, planSig = '';
 function planSoon() { if (!LN) return; clearTimeout(planTimer); planTimer = setTimeout(plan, 2500); }
@@ -772,8 +1155,9 @@ async function notesInit() {
   if (!LN) return;
   try {
     if (st.prefs.nOn && (await LN.checkPermissions()).display !== 'granted') await LN.requestPermissions();
-    await LN.registerActionTypes({ types: [{ id: 'luach', actions: [{ id: 'snooze', title: 'תזכיר בעוד שעה' }, { id: 'ok', title: 'הבנתי' }] }] });
+    await LN.registerActionTypes({ types: [{ id: 'luach', actions: [{ id: 'snooze', title: 'תזכיר בעוד שעה' }, { id: 'ok', title: 'הבנתי' }] }, { id: 'leave', actions: [{ id: 'nav', title: 'ניווט ב-Waze' }, { id: 'ok', title: 'הבנתי' }] }] });
     LN.addListener('localNotificationActionPerformed', async (a) => {
+      if (a.actionId === 'nav') { goNav('waze', a.notification.extra && a.notification.extra.loc); return; }
       if (a.actionId !== 'snooze') return;
       await ensureChannel();
       await LN.schedule({ notifications: [toLN({ id: nid('s' + Date.now()), title: a.notification.title, body: a.notification.body, at: Date.now() + 3600e3, snooze: true })] });
@@ -786,21 +1170,28 @@ function openAlerts() {
   if (!LN && window.__WEBAPP) { subSheet('התראות', '<div class="hint">בגרסה לאייפון אין עדיין התראות.</div>'); return; }
   if (!LN) { const b = subSheet('התראות', '<div class="hint">כדי לקבל התראות צריך להתקין פעם אחת את הגרסה החדשה.</div><button class="btn-ok wide" id="aGet">להורדת הגרסה החדשה</button>'); b.querySelector('#aGet').onclick = () => window.open(SITE, '_blank'); return; }
   const p = st.prefs, sel = befores();
+  const line = (title, hint, ctl) => `<div class="aline"><span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span>${ctl}</div>`;
   const body = subSheet('התראות', `
-    ${srow('התראות פעילות', tg('nOn', p.nOn))}
-    <div class="set-h">מתי להתריע? (אפשר כמה)</div>
-    <div class="nchips">${BEFORE.map(([v, t]) => `<span data-b="${v}" class="${sel.includes(v) ? 'on' : ''}">${t}</span>`).join('')}</div>
-    <div class="set-h">צליל</div>
-    <div class="nchips">${SOUNDS.map(([v, t]) => `<span data-s="${v}" class="${p.nSound === v ? 'on' : ''}">${t}</span>`).join('')}</div>
-    ${srow('חגים וראשי חודשים', tg('nHol', p.nHol))}
-    <div class="row"><label style="flex:1">שעה לאירוע של יום שלם</label><input type="time" id="aTime" value="${p.nTime}" style="flex:none;width:110px"></div>
-    <button class="btn-ok wide" id="aTest">לנסות התראה עכשיו</button>
-    <div class="hint">ההתראה תופיע בעוד 5 שניות. אפשר לנעול את המסך ולראות.</div>`);
+    <div class="calbox">${line('התראות בטלפון', 'כבוי: לא תקבל שום תזכורת מהלוח', tg('nOn', p.nOn))}</div>
+    <div id="aRest" class="${p.nOn ? '' : 'off'}">
+      <div class="set-h">לפני כל אירוע עם שעה</div>
+      <div class="hint">מסומן = תגיע תזכורת. אפשר לסמן כמה. לאירוע מסוים אפשר לבחור אחרת בתוך האירוע.</div>
+      <div class="nchips">${BEFORE.map(([v, t]) => `<span data-b="${v}" class="${sel.includes(v) ? 'on' : ''}">${t}</span>`).join('')}</div>
+      <div class="set-h">אירוע של יום שלם</div>
+      <div class="calbox">${line('באיזו שעה להזכיר', 'לאירוע בלי שעה, למשל יום הולדת', `<input type="time" id="aTime" value="${p.nTime}">`)}</div>
+      <div class="set-h">תזכורות נוספות</div>
+      <div class="calbox">${line('חגים וראשי חודשים', 'הודעה ביום עצמו', tg('nHol', p.nHol))}${line('סיכום בוקר', 'הודעה אחת עם כל מה שיש היום', tg('nSum', p.nSum))}<div id="aSumRow" ${p.nSum ? '' : 'hidden'}>${line('שעת הסיכום', '', `<input type="time" id="aSum" value="${p.nSumTime || '07:00'}">`)}</div></div>
+      <div class="set-h">איך זה נשמע</div>
+      <div class="nchips">${SOUNDS.map(([v, t]) => `<span data-s="${v}" class="${p.nSound === v ? 'on' : ''}">${t}</span>`).join('')}</div>
+      <button class="btn-ok wide" id="aTest">לנסות התראה עכשיו</button>
+      <div class="hint">תגיע בעוד 5 שניות. אם קיבלת שתי תזכורות על אותו אירוע, כבה את ההתראות בלוח של סמסונג.</div>
+    </div>`);
   const changed = () => { savePrefs(); planSoon(); };
-  body.querySelectorAll('[data-tg]').forEach((t) => (t.onclick = () => { const id = t.dataset.tg; st.prefs[id] = !st.prefs[id]; t.classList.toggle('on', st.prefs[id]); changed(); }));
+  body.querySelectorAll('[data-tg]').forEach((t) => (t.onclick = () => { const id = t.dataset.tg; st.prefs[id] = !st.prefs[id]; t.classList.toggle('on', st.prefs[id]); body.querySelector('#aRest').classList.toggle('off', !st.prefs.nOn); body.querySelector('#aSumRow').hidden = !st.prefs.nSum; changed(); }));
   body.querySelectorAll('[data-b]').forEach((c) => (c.onclick = () => { const v = +c.dataset.b, s = befores(); st.prefs.nBefore = (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]).join(','); c.classList.toggle('on'); changed(); }));
   body.querySelectorAll('[data-s]').forEach((c) => (c.onclick = () => { st.prefs.nSound = c.dataset.s; body.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === c)); changed(); }));
   body.querySelector('#aTime').onchange = (e) => { if (e.target.value) { st.prefs.nTime = e.target.value; changed(); } };
+  body.querySelector('#aSum').onchange = (e) => { if (e.target.value) { st.prefs.nSumTime = e.target.value; changed(); } };
   body.querySelector('#aTest').onclick = async () => {
     try {
       if ((await LN.requestPermissions()).display !== 'granted') { toast('צריך לאשר התראות בהגדרות הטלפון'); return; }
@@ -871,7 +1262,7 @@ function pickDate(el) {
 }
 function pickTime(el) {
   let [h, mi] = (el.value || '09:00').split(':').map(Number);
-  const mins = Array.from({ length: 12 }, (_, i) => i * 5); if (!mins.includes(mi)) { mins.push(mi); mins.sort((a, b) => a - b); }
+  const mins = Array.from({ length: 60 }, (_, i) => i); // כל דקה אפשרית
   const col = (name, list, cur) => `<div class="tcol" data-c="${name}">${list.map((v) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${pad(v)}</button>`).join('')}</div>`;
   const m = popup(`<div class="mt">${esc(titleOf(el))}: <b class="tshow"></b></div><div class="twrap" dir="ltr">${col('h', Array.from({ length: 24 }, (_, i) => i), h)}<span>:</span>${col('m', mins, mi)}</div><button class="acc" data-y>אישור</button><button data-n>ביטול</button>`);
   const show = () => (m.querySelector('.tshow').textContent = pad(h) + ':' + pad(mi));
@@ -896,11 +1287,11 @@ new MutationObserver(() => {
 const TIPS = {
   month: 'לחיצה על יום מציגה אותו, והכפתור למטה מוסיף אירוע. החלקה לצדדים עוברת חודש.',
   editor: 'כותבים כותרת, בוחרים יום ושעה ולוחצים "שמירה". "קיצור" הוא מה שיופיע בתוך המשבצת.',
-  settings: 'כאן משנים צבעים, חגים והתראות. הכול נשמר לבד.',
+  settings: window.__WEBAPP ? 'כאן משנים צבעים וחגים. הכול נשמר לבד.' : 'כאן משנים צבעים, חגים והתראות. הכול נשמר לבד.',
   alerts: 'בוחרים מתי לקבל תזכורת, ולוחצים "לנסות התראה עכשיו".',
 };
 const tipEl = (k, cls = '') => { const d = document.createElement('div'); d.className = 'tip ' + cls; d.innerHTML = `<span>${TIPS[k]}</span><button data-tipx aria-label="לסגור את כל ההסברים">✕</button>`; return d; };
-function monthTip() { document.querySelector('.tip.float')?.remove(); if (st.prefs.tips) document.body.appendChild(tipEl('month', 'float')); }
+function monthTip() { document.querySelector('.tip.float')?.remove(); if (!st.prefs.tips) return; const t = tipEl('month', 'float'); document.body.appendChild(t); setTimeout(() => t.remove(), 7000); }
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-tipx]')) return;
   e.stopPropagation(); st.prefs.tips = false; savePrefs(); document.querySelectorAll('.tip').forEach((x) => x.remove());
@@ -915,14 +1306,34 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['יישומונים למסך הבית בגלקסי: היום, פס, רשימה וחודש (אחרי התקנת הקובץ החדש)'];
-function whatsNew() {
-  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
+// כל שורה: [מהגרסה, הטקסט]. החלון מציג רק מה שנוסף אחרי הגרסה שהיתה מותקנת קודם
+const NEWS = [
+  [29, 'סדר קבוע בכל יום: חגים למעלה בפס רצוף, ראש חודש מתחתם, ואז האירועים שלך'], [29, 'ראש חודש וחגים מסומנים פעם אחת בלבד'], [29, 'ראש חודש של יומיים מוצג כפס אחד'],
+  [29, 'מסך "היומנים שלי" מסודר: העיקריים למעלה והשאר מקופלים'], [29, 'זמני שבת, חג וצום בלוח (מדליקים בהגדרות), וכרטיס שבת עם הפרשה'], [29, 'גוון לבן ושלושה גדלי כתב'],
+  [29, '"היומנים שלי" מסודר בקבוצות, והסבר ליומן משותף'], [29, 'הלוח מופיע ב"הוספה ליומן" של אתרים ואפליקציות'], [29, 'התראה אחת לאירוע (שעה לפני) ולא שתיים'],
+  [36, 'זמני כניסת ויציאת שבת תמיד ראשונים במשבצת, והחגים מתחתם'], [36, 'ר״ח מסומן בתג קטן ליד המספר'], [36, 'בהגדרות: "איך חגים נראים בלוח" (פס, טקסט או קו)'],
+  [36, 'שעות הצום בתחתית המשבצת'], [36, 'חמש מדרגות גובה בגרירת הפס שמתחת ללוח'], [36, 'ביום בלי חג, האירועים צמודים למספר'], [36, 'כרטיס שבת וצום קטן יותר ברשימת היום'], [36, 'תוקן חיתוך טקסט במסכים צרים ובכתב גדול'],
+  [37, 'מעבר בין חודשים חלק, בלי קפיצה בגובה הלוח'], [37, 'צום יום כיפור מסומן כמו שאר הצומות'], [37, 'בצומות כתוב "תחילת צום" ו"סוף צום" עם השעה'], [37, 'ברשימת היום, כרטיס הצום מחליף את שם החג הכפול'],
+  [37, 'בכרטיס צום כיפור: נרות, תחילת צום וסוף צום, לפי העיר שבחרת לכל אחד'], [37, 'ערב כיפור: בלי פס "ערב חג" כשהצום מוצג'], [37, 'כרטיס שבת אחד שכולל גם הדלקת נרות אחרי צאת הכוכבים'],
+  [37, 'במיקום של אירוע, מקש ירידת השורה במקלדת יורד שורה'], [37, 'החלקה ימינה על אירוע ברשימת היום מוחקת אותו, אחרי שאלה'],
+  [42, 'תוקן: גרירת גובה הלוח חזרה לחמש מדרגות כמו בגרסה 1.36'],
+  [42, 'צומות: בכל יום כרטיס עם שם הצום והזמן של אותו יום (תחילה ביום הראשון, סוף ביום השני)'], [42, 'נרות מופיעים רק בערב יום כיפור, ובלי שורה כפולה של "ערב יום כיפור"'],
+  [48, 'חגים וצומות: במקום פס ארוך, קו קטן בתחתית כל משבצת ושם החג בקטן מעליו'],
+  [48, 'חנוכה: במשבצת כתוב "חנוכה", וברשימת היום כתוב איזה נר מדליקים הערב (נר ראשון, שני…)'],
+  [48, 'תוקן סוף צום יום כיפור: בצאת החג (19:14 בירושלים ב-2026), לא 10 דקות מוקדם מדי'],
+  [48, 'צומות קלים: כניסה ויציאה מותאמות לאתרי הלוח (ישיבה, 2net, Hebcal)'],
+  [50, 'יישומון החודש: שם החג או הצום בקטן וקו צבע בתחתית כל משבצת, כמו באפליקציה'],
+];
+const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
+function whatsNew(prev = 0) {
+  if (!NEWS.some(([v]) => v > prev)) return;
+  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.filter(([v]) => v > prev).map(([, t]) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
 }
 
 // ---------- עדכונים: כשיש גרסה חדשה מוצגת הודעה, וכל אחד לוחץ "לעדכן" מתי שנוח לו ----------
-const OTA_FILES = ['main.js', 'bridge.js', 'holidays.js', 'version.js', 'style.css'];
+// חייב להיות זהה לרשימה ב-loader.js: קובץ חסר שובר את הגרסה החדשה בפתיחה
+const OTA_FILES = ['main.js', 'bridge.js', 'holidays.js', 'zmanim.js', 'parasha.js', 'places.js', 'ics.js', 'version.js', 'style.css'];
 // תמיד בודקים את הערוץ של כולם. מי שבמצב בדיקה בודק גם את ערוץ הבדיקה, ולוקחים את החדש מביניהם
 const otaRoots = () => { const site = localStorage.getItem('otaTest') || SITE; return localStorage.getItem('otaBeta') && !window.__WEBAPP ? [site, site + 'beta/'] : [site]; };
 const otaState = () => { try { return JSON.parse(localStorage.getItem('ota') || '{}') || {}; } catch (e) { return {}; } };
@@ -963,7 +1374,7 @@ function mainCal(list) { return list.find((c) => c.name === c.account && c.accou
 function calName(c, home) {
   const n = mask(c.name), google = String(c.account || '').includes('@');
   const short = n.split('@')[0].slice(0, 12);
-  return home && c.id === home.id && google ? 'הגוגל שלי ✓' : google ? `גוגל אחר: ${short}` : `${short} (רק בטלפון)`;
+  return home && c.id === home.id && google ? 'Google שלי: ' + short : google ? `גוגל אחר: ${short}` : `${short} (רק בטלפון)`;
 }
 
 // ---------- תמונות מצורפות (נשמרות במאגר המקומי של הטלפון) ----------
@@ -1000,63 +1411,120 @@ function subSheet(title, bodyHtml, onBack = openSettings) {
   showSheet(); subBack = onBack; $('shX').onclick = () => { subBack = null; onBack(); }; sheet().onclick = null; sheet().onchange = null;
   return $('subBody');
 }
+function openBackupAdv() {
+  const b = subSheet('גיבוי ושחזור', `
+    <div class="hint">${window.__WEBAPP ? 'באייפון הכול נשמר בטלפון. כדאי לשמור מדי פעם עותק.' : 'אין צורך לגעת: ההגדרות והשמות נשמרים לבד ביומן גוגל.'}</div>
+    ${window.__WEBAPP ? '' : srow('לשמור עכשיו ביומן', '<span class="chev">‹</span>', 'id="rowBk"') + srow('שחזור מהיומן', '<span class="chev">‹</span>', 'id="rowBkPull"')}
+    ${srow('שמירה לקובץ', '<span class="chev">‹</span>', 'id="rowBackup"')}
+    ${srow('שחזור מקובץ', '<span class="chev">‹</span>', 'id="rowRestore"')}`);
+  if (b.querySelector('#rowBk')) b.querySelector('#rowBk').onclick = () => bkPush(true);
+  if (b.querySelector('#rowBkPull')) b.querySelector('#rowBkPull').onclick = async () => { if (!(await ask('לשחזר את ההגדרות והשמות מהגיבוי ביומן? מה שיש עכשיו יוחלף.', 'שחזור'))) return; if (await bkPull()) { toast('שוחזר מהיומן'); closeSheet(); render(); } else toast('לא נמצא גיבוי ביומן'); };
+  b.querySelector('#rowBackup').onclick = doBackup;
+  b.querySelector('#rowRestore').onclick = () => openRestore();
+}
+const NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function zBlock(key, title, cityKey) {
+  const p = st.prefs, cur = cityOf(p[cityKey]);
+  return srow(title, tg(key, p[key])) + (p[key] ? `<button type="button" class="row zcity" data-pick="${cityKey}"><span>העיר</span><b>${cur.gps ? '📍 ' : ''}${esc(cur.n)}</b><em>‹</em></button>` : '');
+}
+const plain = (t) => t.replace(/["'״׳]/g, '').replace(/[-־]/g, ' ').replace(/\s+/g, ' ').trim();
+function findPlaces(q) {
+  const v = plain(q); if (!v) return [];
+  const all = [...Object.keys(CITIES).map((n) => [n, CITIES[n][0], CITIES[n][1]]), ...PLACES.filter((x) => !CITIES[x[0]])];
+  const rank = (x) => { const n = plain(x[0]); return n.startsWith(v) ? 0 : (' ' + n).includes(' ' + v) ? 1 : n.includes(v) ? 2 : 9; };
+  return all.map((x) => [rank(x), x]).filter((x) => x[0] < 9).sort((a, b) => a[0] - b[0]).slice(0, 8).map((x) => x[1]);
+}
+const nearest = (lat, lon) => PLACES.reduce((best, x) => { const d = (x[1] - lat) ** 2 + ((x[2] - lon) * 0.85) ** 2; return d < best[0] ? [d, x] : best; }, [1e9, null]);
+function openCityPicker(cityKey) {
+  let all = true;
+  const body = subSheet('בחירת עיר', `
+    <button type="button" class="btn-ok wide" id="geo">📍 לפי המיקום שלי</button>
+    <div class="row"><input id="cityQ" placeholder="או לכתוב את שם העיר" autocomplete="off" style="flex:1"></div>
+    <div class="cityList" id="cityList"></div>
+    <div class="row"><div class="sw"><span>אותה עיר לשבת, לחג ולצום</span><input type="checkbox" id="cityAll" checked></div></div>
+    <div class="hint">רשימת היישובים: © תורמי OpenStreetMap</div>`);
+  const set = (v) => { all = $('cityAll').checked; for (const k of all ? ['zCitySh', 'zCityHo', 'zCityFa'] : [cityKey]) st.prefs[k] = v; savePrefs(); subBack = null; openSettings(); toast('העיר: ' + (v.n || v)); };
+  const valueOf = (n, lat, lon) => (CITIES[n] ? n : { n, c: [lat, lon, 0, 30] });
+  let hits = [];
+  $('cityQ').oninput = () => {
+    hits = findPlaces($('cityQ').value);
+    $('cityList').innerHTML = hits.map((x, i) => `<button type="button" data-i="${i}">${esc(x[0])}</button>`).join('') || ($('cityQ').value.trim() ? '<div class="hint">לא נמצאה עיר כזאת. לנסות איות אחר.</div>' : '');
+  };
+  body.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) { const x = hits[+b.dataset.i]; set(valueOf(x[0], x[1], x[2])); } };
+  $('geo').onclick = () => {
+    const fail = () => toast('לא הצלחתי לקבל מיקום. אפשר לכתוב את שם העיר');
+    if (!navigator.geolocation) return fail();
+    toast('מאתר מיקום…');
+    navigator.geolocation.getCurrentPosition((pos) => {
+      if (!$('cityList')) return;
+      const la = pos.coords.latitude, lo = pos.coords.longitude, [d, x] = nearest(la, lo);
+      if (!x || d > 0.04) return toast('המיקום לא בארץ. אפשר לכתוב את שם העיר');
+      const v = valueOf(x[0], la, lo);
+      set(typeof v === 'string' ? v : { ...v, gps: 1 });
+    }, fail, { timeout: 15000, maximumAge: 600000 });
+  };
+}
 function openSettings() {
   subBack = null;
-  const p = st.prefs, n = Object.keys(tpls()).length;
+  const p = st.prefs, n = savedNames().length;
   sheet().innerHTML = `<div class="sh-top"><button class="btn-x" id="shX">סגירה</button><h2>הגדרות</h2><span style="width:70px"></span></div><div class="sh-body" id="setBody">
     <div class="set-h">מראה</div>
-    ${srow('גוון', `<span class="sw3" data-seg="theme">${[[1, '#a9bbb1'], [2, '#7f948a'], [3, '#2b3833']].map(([v, c]) => `<i data-v="${v}" class="${p.theme === v ? 'on' : ''}" style="background:${c}"></i>`).join('')}</span>`)}
-    ${srow('גודל כתב', seg('fs', [[0.9, 'קטן'], [1, 'רגיל'], [1.12, 'גדול']], p.fs))}
+    ${srow('גוון לפי הטלפון (בהיר / כהה)', tg('auto', p.auto))}
+    ${srow('גוון', `<span class="sw3" data-seg="theme">${[[4, '#ffffff'], [1, '#a9bbb1'], [2, '#7f948a'], [3, '#2b3833']].map(([v, c]) => `<i data-v="${v}" class="${p.theme === v ? 'on' : ''}" style="background:${c}"></i>`).join('')}</span>`)}
+    ${srow('גודל כתב', seg('fs', [[0.9, 'קטן'], [1, 'בינוני'], [1.18, 'גדול']], p.fs))}
     ${srow('תאריך עברי בכל יום', tg('heb', p.heb))}
-    <div class="set-h">חגים וראשי חודשים</div>
-    ${srow('חגים ומועדים', tg('hol', p.hol))}
-    ${srow('ערבי חג', tg('erev', p.erev))}
-    ${srow('זיכרון, עצמאות ושואה', tg('mod', p.mod))}
-    ${srow('צומות', tg('fast', p.fast))}
-    ${srow('ראשי חודשים', tg('rc', p.rc))}
-    ${srow('יום ירושלים', tg('yy', p.yy))}
-    ${srow('פורים קטן', tg('pk', p.pk))}
     ${srow('הסברים קצרים בכל מסך', tg('tips', p.tips))}
-    <div class="set-h">התראות</div>
-    ${srow('התראות וצליל', '<span class="chev">‹</span>', 'id="rowAlerts"')}
+    <div class="set-h">מה להציג בלוח</div>
+    <div class="row pills">${[['hol', 'חגים'], ['erev', 'ערבי חג'], ['mod', 'זיכרון ועצמאות'], ['fast', 'צומות'], ['rc', 'ראשי חודשים'], ['yy', 'יום ירושלים'], ['pk', 'פורים קטן']].map(([k, t]) => `<button type="button" class="pl ${p[k] ? 'on' : ''}" data-tg="${k}">${t}</button>`).join('')}</div>
+    <div class="set-h">זמנים בלוח (מחמיר: כניסה מוקדמת, יציאה מאוחרת)</div>
+    ${zBlock('zSh', 'כניסת ויציאת שבת', 'zCitySh')}
+    ${zBlock('zHo', 'כניסת ויציאת חג', 'zCityHo')}
+    ${zBlock('zFast', 'תחילת וסוף צום', 'zCityFa')}
+    ${srow('פרשת השבוע', tg('zPar', p.zPar))}
+    ${srow('איפה הפרשה במשבצת', seg('parPos', [['under', 'מתחת לשעה'], ['bottom', 'בתחתית']], p.parPos), 'data-stack="1"')}
+    ${srow('להציג גם רבנו תם ביום', tg('zRt', p.zRt))}
+    ${srow('איך השעות נראות בלוח', seg('zStyle', [['line', 'קו צבע'], ['pill', 'רקע צבע'], ['words', 'עם מילה']], p.zStyle), 'data-stack="1"')}
+    <div class="hint zkey"><i class="z-in"></i>כניסה<i class="z-out"></i>יציאה<i class="z-fs"></i>צום</div>
+    <div class="hint">השעות מחושבות אסטרונומית ויכולות להיות שונות בדקות בין אתרים. לפני שבת וחג: לבדוק גם בלוח המקומי.</div>
+    ${window.__WEBAPP ? '' : `<div class="set-h">התראות</div>${srow('התראות וצליל', '<span class="chev">‹</span>', 'id="rowAlerts"')}`}
     <div class="set-h">גלילה ותצוגה</div>
     ${srow('גלילה בין חודשים', seg('scroll', [['swipe', 'החלקה בין חודשים'], ['cont', 'גלילה רציפה']], p.scroll))}
     ${srow('תצוגת פתיחה', seg('startView', [['month', 'חודש'], ['week', 'שבוע']], p.startView))}
     ${srow('צביטה להגדלה והקטנה', tg('pinch', p.pinch))}
     ${srow('היום הראשון בשבוע', seg('wk0', [[0, 'ראשון'], [1, 'שני']], p.wk0))}
-    <div class="set-h">יומנים</div>
-    ${srow('החשבון הראשי', `<span class="chev">${st.mainAcct ? esc(mask(st.mainAcct)) : 'בחירה'} ‹</span>`, 'id="rowAcct"')}
-    ${srow('יומנים נוספים', '<span class="chev">‹</span>', 'id="rowCals"')}
+    ${window.__WEBAPP && !window.__demoCals ? '' : `<div class="set-h">יומנים</div>${srow('החשבון הראשי', `<span class="chev">${st.mainAcct ? esc(mask(st.mainAcct)) : 'בחירה'} ‹</span>`, 'id="rowAcct"')}${srow('היומנים שלי', '<span class="chev">‹</span>', 'id="rowCals"')}`}
     <div class="set-h">השלמה אוטומטית וגיבוי</div>
+    <div class="hint saved">✓ הכול נשמר ${window.__WEBAPP ? 'בטלפון הזה' : 'לבד'}${ls('bkAt', 0) ? ' · ' + new Date(ls('bkAt', 0)).toLocaleDateString('he-IL') : ''}</div>
+    ${srow('🔗 חיבורים', '<span class="chev">‹</span>', 'id="rowConn"')}
     ${srow(`שמות שנשמרו (${n})`, '<span class="chev">‹</span>', 'id="rowNames"')}
-    ${srow('גיבוי אוטומטי ליומן גוגל', `<span class="chev">${ls('bkAt', 0) ? new Date(ls('bkAt', 0)).toLocaleDateString('he-IL') : 'עוד לא'} ‹</span>`, 'id="rowBk"')}
-    ${srow('שחזור מהיומן', '<span class="chev">‹</span>', 'id="rowBkPull"')}
-    ${srow('גיבוי הגדרות ושמות', '<span class="chev">‹</span>', 'id="rowBackup"')}
-    ${srow('שחזור מגיבוי', '<span class="chev">‹</span>', 'id="rowRestore"')}
-    <button class="btn-ok wide" id="updNow">לבדוק אם יש עדכון</button>
+    ${srow('גיבוי ושחזור (מתקדם)', '<span class="chev">‹</span>', 'id="rowAdv"')}
+    
     <div class="hint" id="verLine" style="text-align:center;margin-top:14px;padding:6px">גרסה ${VERSION}<span id="nv"></span>${localStorage.getItem('otaBeta') ? ' · מצב בדיקה' : ''}</div>
   </div>`;
   cal.appInfo().then((i) => { const el = $('nv'); if (!el) return; const n = (v) => +(/(\d+)\s*$/.exec(String(v)) || [0, 0])[1]; el.textContent = ' · מותקן ' + i.versionName + (n(i.versionName) > n(VERSION) ? ' (הקבצים ישנים: לסגור ולפתוח מחדש)' : ''); });
   showSheet();
   $('shX').onclick = () => { closeSheet(); render(); };
-  $('rowAcct').onclick = () => pickAccount(true);
-  $('rowCals').onclick = openCalendars;
+  if ($('rowAcct')) $('rowAcct').onclick = () => pickAccount(true);
+  if ($('rowCals')) $('rowCals').onclick = openCalendars;
   $('rowNames').onclick = openNames;
-  $('rowBk').onclick = async () => { await bkPush(true); openSettings(); };
-  $('rowBkPull').onclick = async () => { if (!(await ask('לשחזר את ההגדרות והשמות מהגיבוי ביומן? מה שיש עכשיו יוחלף.', 'שחזור'))) return; if (await bkPull()) { toast('שוחזר מהיומן'); closeSheet(); render(); } else toast('לא נמצא גיבוי ביומן'); };
-  $('rowAlerts').onclick = openAlerts;
-  $('updNow').onclick = () => { toast('בודק אם יש עדכון…'); checkUpdate(true); };
+  $('rowAdv').onclick = openBackupAdv;
+  $('rowConn').onclick = openConn;
+  if ($('rowAlerts')) $('rowAlerts').onclick = openAlerts;
   let taps = 0; // 5 לחיצות על מספר הגרסה: מצב בדיקה (גרסאות חדשות לפני כולם)
   $('verLine').onclick = () => {
     if (++taps < 5) return; taps = 0;
     if (localStorage.getItem('otaBeta')) { localStorage.removeItem('otaBeta'); toast('מצב בדיקה כבוי'); } else { localStorage.setItem('otaBeta', '1'); toast('מצב בדיקה פעיל: עדכונים לבדיקה יגיעו אליך ראשון'); }
     openSettings(); checkUpdate(false);
   };
-  $('rowBackup').onclick = doBackup;
-  $('rowRestore').onclick = openRestore;
+  sheet().onchange = null;
   sheet().onclick = (e) => {
+    const f = e.target.closest('[data-pick]'); if (f) { openCityPicker(f.dataset.pick); return; }
     const t = e.target.closest('[data-tg]');
-    if (t) { const id = t.dataset.tg; st.prefs[id] = !st.prefs[id]; t.classList.toggle('on', st.prefs[id]); savePrefs(); applyLook(); return; }
+    if (t) {
+      const id = t.dataset.tg; st.prefs[id] = !st.prefs[id]; t.classList.toggle('on', st.prefs[id]); savePrefs(); applyLook();
+      if (['zSh', 'zHo', 'zFast'].includes(id)) { const top = $('setBody').scrollTop; openSettings(); $('setBody').scrollTop = top; } // שורת העיר מופיעה ונעלמת
+      return;
+    }
     const s = e.target.closest('[data-seg] [data-v]');
     if (s) {
       const id = s.closest('[data-seg]').dataset.seg; let v = s.dataset.v; if (v !== '' && !isNaN(+v)) v = +v;
@@ -1065,15 +1533,37 @@ function openSettings() {
     }
   };
 }
+// יומנים בקבוצות, כמו ב-Google: שלי, משותפים איתי, חגים, ובטלפון בלבד
+const isNoise = (c) => /holiday|חגים|birthday|ימי הולדת|contacts|אנשי קשר|תאריכים חשובים|מופעי|ירח|moon|weather|מזג אוויר|sport|ספורט/i.test(c.name || '') || /samsungbirthday/i.test(c.account || '');
+function calGroup(c) {
+  if (isNoise(c)) return 'other';
+  if (!String(c.account || '').includes('@')) return 'local';
+  return (c.owner ?? (c.primary || c.name === c.account)) ? 'mine' : 'shared';
+}
+const CAL_GROUPS = [['mine', 'שלי ב-Google'], ['shared', 'משותפים איתי'], ['local', 'בטלפון הזה בלבד'], ['other', 'חגים וימי הולדת']];
 function openCalendars() {
-  const rows = st.cals.map((c) => `<div class="row"><div class="sw"><span><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${c.color};margin-inline-end:8px"></i>${esc(mask(c.name))}<small style="display:block;color:var(--mut)">${esc(mask(c.account || ''))}</small></span><input type="checkbox" data-c="${c.id}" ${calVisible(c) ? 'checked' : ''}></div></div>`).join('');
-  const body = subSheet('יומנים נוספים', rows || '<div class="none">לא נמצאו יומנים בטלפון</div>');
-  body.onchange = (e) => { const id = e.target.dataset.c; if (!id) return; st.calVis[id] = e.target.checked; lsSet('calVis', st.calVis); };
+  const home = mainCal(st.cals.filter((c) => c.writable));
+  const title = (c) => (c.name === c.account ? 'היומן הראשי' : mask(c.name));
+  const sub = (c, g) => [home && c.id === home.id ? 'אירועים חדשים נשמרים כאן' : '', g === 'shared' ? (c.writable ? 'אפשר לערוך' : 'צפייה בלבד') : '', g !== 'local' && googleAccounts().length > 1 ? mask(c.account || '') : ''].filter(Boolean).join(' · '); // החשבון מוצג רק כשיש יותר מאחד
+  // אותו שם באותה קבוצה: שורה אחת שמדליקה ומכבה את כולם
+  const merged = (list) => { const by = new Map(); for (const c of list) { const k = title(c); if (!by.has(k)) by.set(k, []); by.get(k).push(c); } return [...by.values()]; };
+  const row = (all, g) => { const c = all.find((x) => home && x.id === home.id) || all[0]; return `<label class="calrow"><i style="background:${c.color}"></i><span><b>${esc(title(c))}</b>${sub(c, g) ? `<small>${esc(sub(c, g))}</small>` : ''}</span><input type="checkbox" class="calsw" data-c="${all.map((x) => x.id).join(',')}" style="--c:${c.color}" ${all.some(calVisible) ? 'checked' : ''}></label>`; };
+  const box = ([g, name]) => { const list = merged(st.cals.filter((c) => calGroup(c) === g)); return list.length ? { n: list.length, html: `<div class="set-h">${name}</div><div class="calbox">${list.map((l) => row(l, g)).join('')}</div>` } : { n: 0, html: '' }; };
+  const [mine, shared, local, other] = CAL_GROUPS.map(box), extra = local.n + other.n;
+  const groups = mine.html + shared.html + (extra ? `<details class="calmore"${mine.n + shared.n ? '' : ' open'}><summary>עוד יומנים (${extra})</summary>${local.html}${other.html}</details>` : '');
+  const body = subSheet('היומנים שלי', `${groups || '<div class="none">לא נמצאו יומנים בטלפון</div>'}
+    <div class="set-h">הוספה</div><div class="calbox">
+      <button type="button" class="calrow" id="calShare"><i class="plus">👥</i><span><b>יומן משותף</b><small>למשפחה או לזוג: כולם רואים ומוסיפים</small></span><span class="chev">‹</span></button>
+      ${NATIVE_APP || window.__demoCals ? '<button type="button" class="calrow" id="calNew"><i class="plus">＋</i><span><b>יומן אישי חדש</b><small>נשאר בטלפון הזה בלבד</small></span><span class="chev">‹</span></button>' : ''}
+    </div>`);
+  if ($('calNew')) $('calNew').onclick = newCalendar;
+  $('calShare').onclick = sharedCalendar;
+  body.onchange = (e) => { const ids = e.target.dataset.c; if (!ids) return; for (const id of ids.split(',')) st.calVis[id] = e.target.checked; lsSet('calVis', st.calVis); };
 }
 function openNames() {
-  const T = tpls(), names = Object.keys(T);
+  const T = tpls(), names = savedNames();
   const list = names.map((n) => `<div class="row"><i style="width:6px;height:28px;border-radius:3px;background:${T[n].color || '#2f86b5'}"></i><label style="flex:1;color:var(--ink);font-size:15px">${esc(n)}<small style="display:block;color:var(--mut)">${esc([T[n].allDay ? 'יום שלם' : T[n].start || '', repText(T[n].rrule)].filter(Boolean).join(' · '))}</small></label><button data-del="${esc(n)}" style="font-size:20px;padding:6px 10px">✕</button></div>`).join('');
-  const body = subSheet('שמות שנשמרו', `<div class="hint">השמות האלה מופיעים כהשלמה כשמקלידים אירוע חדש. אפשר למחוק או להוסיף שם קבוע.</div><button class="btn-ok" id="addName" style="width:100%;padding:12px;border-radius:12px;margin-top:10px;font-weight:700">+ הוספת שם קבוע</button>${list || '<div class="none">עוד אין שמות שמורים</div>'}`);
+  const body = subSheet('שמות שנשמרו', `<div class="hint">כשרושמים אותו אירוע בפעם השנייה נשאלת שאלה אם לשמור. כאן מה שאישרת. אפשר למחוק או להוסיף.</div><button class="btn-ok" id="addName" style="width:100%;padding:12px;border-radius:12px;margin-top:10px;font-weight:700">+ הוספת שם קבוע</button>${list || '<div class="none">עוד אין שמות שמורים</div>'}`);
   body.onclick = (e) => {
     const d = e.target.closest('[data-del]'); if (d) { const t = tpls(); delete t[d.dataset.del]; lsSet('tpl', t); openNames(); return; }
     if (e.target.closest('#addName')) openTplEditor();
@@ -1094,23 +1584,23 @@ function openTplEditor() {
   $('tSave').onclick = () => {
     const name = $('tName').value.trim(); if (!name) { toast('כתוב שם'); return; }
     const t = tpls(), all = $('tAll').checked;
-    t[name] = { color, alert: $('tAl').value, rrule: $('tRep').value, location: '', allDay: all, start: all ? '' : $('tStart').value, durMin: all ? 0 : +$('tDur').value, cal: ls('lastCal', null) };
+    t[name] = { ok: true, color, alert: $('tAl').value, rrule: $('tRep').value, location: '', allDay: all, start: all ? '' : $('tStart').value, durMin: all ? 0 : +$('tDur').value, cal: ls('lastCal', null) };
     lsSet('tpl', t); toast('נשמר'); openNames();
   };
 }
 async function doBackup() {
-  const data = JSON.stringify({ v: 1, prefs: st.prefs, tpl: tpls(), calVis: st.calVis, mainAcct: st.mainAcct });
+  const data = JSON.stringify({ v: 1, prefs: st.prefs, tpl: tpls(), calVis: st.calVis, mainAcct: st.mainAcct, done: ls('done', []), travel: ls('travel', {}) });
   const shown = data.replace(/[\w.+-]+@[\w.-]+/g, (a) => mask(a));
   try { await navigator.clipboard.writeText(data); toast('הגיבוי הועתק. הדבק אותו בהערה או בהודעה לעצמך'); }
   catch (e) { subSheet('גיבוי', `<div class="hint">העתק את כל הטקסט ושמור אותו:</div><div class="row"><textarea style="height:240px;font-size:12px" readonly>${esc(shown)}</textarea></div>`); }
 }
 function openRestore() {
-  const body = subSheet('שחזור מגיבוי', `<div class="hint">הדבק כאן את טקסט הגיבוי:</div><div class="row"><textarea id="rTxt" style="height:200px;font-size:12px" placeholder="הדבק כאן"></textarea></div><button class="btn-ok" id="rGo" style="width:100%;padding:13px;border-radius:12px;margin-top:12px;font-weight:700">שחזור</button>`);
+  const body = subSheet('שחזור מגיבוי', `<div class="hint">הדבק כאן את טקסט הגיבוי:</div><div class="row"><textarea id="rTxt" style="height:200px;font-size:12px" placeholder="הדבק כאן"></textarea></div><button class="btn-ok" id="rGo" style="width:100%;padding:13px;border-radius:12px;margin-top:12px;font-weight:700">שחזור</button>`, openBackupAdv);
   body.querySelector('#rGo').onclick = () => {
     try {
       const j = JSON.parse($('rTxt').value);
       if (!j || j.v !== 1) throw new Error('bad');
-      st.prefs = loadPrefs(j.prefs || {}); lsSet('tpl', j.tpl || {}); st.calVis = j.calVis || {}; lsSet('calVis', st.calVis);
+      st.prefs = loadPrefs(j.prefs || {}); lsSet('tpl', j.tpl || {}); if (j.done) lsSet('done', j.done); if (j.travel) lsSet('travel', j.travel); st.calVis = j.calVis || {}; lsSet('calVis', st.calVis);
       if (j.mainAcct && !String(j.mainAcct).includes('•')) { st.mainAcct = j.mainAcct; lsSet('mainAcct', st.mainAcct); } // כתובת מוסתרת לא דורסת את החשבון
       applyLook(); toast('שוחזר'); closeSheet(); render();
     } catch (e) { toast('הטקסט לא נראה כמו גיבוי'); }
@@ -1132,7 +1622,45 @@ $('prev').onclick = () => step(-1);
 $('addBtn').onclick = () => openEditor({});
 if (window.__WEBAPP) document.body.classList.add('web');
 $('prev').textContent = '‹'; $('next').textContent = '›'; // בעברית התווים מתהפכים, כך החצים פונים החוצה
-$('d').onclick = (e) => { const b = e.target.closest('button.ev'); if (b) openEditor({ id: Number(b.dataset.id) }); };
+$('d').onclick = async (e) => {
+  const ok = e.target.closest('[data-done]'); if (ok) { toggleDone(ok.dataset.done); bkSoon(); await render(false); return; }
+  const go = e.target.closest('[data-go]'); if (go) { goNav('waze', go.dataset.go); return; }
+  const b = e.target.closest('button.ev'); if (b) openEditor({ id: Number(b.dataset.id) });
+};
+
+// ---------- החלקה ימינה על אירוע ברשימה: מחיקה, אחרי שאלה ----------
+(function swipeDelete() {
+  const box = $('d'); let el = null, x0 = 0, y0 = 0, pid = null, lock = false, dx = 0, swiped = 0;
+  const reset = (smooth) => { if (!el) return; el.style.transition = smooth ? 'background-size .18s, transform .18s' : ''; el.style.setProperty('--sw', '0px'); el.style.transform = ''; el.classList.remove('swiping'); };
+  box.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button.ev[data-id]'); if (!b || e.target.closest('[data-done],[data-go]') || !e.isPrimary) return;
+    el = b; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; lock = false; dx = 0;
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!el || e.pointerId !== pid) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!lock) {
+      if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { el = null; return; } // גלילה אנכית: לא נוגעים
+      if (mx > 12 && mx > Math.abs(my) * 1.5) { lock = true; el.classList.add('swiping'); try { el.setPointerCapture(pid); } catch (err) { /* האצבע כבר עלתה */ } } else return;
+    }
+    dx = Math.max(0, mx); el.style.transition = ''; el.style.setProperty('--sw', dx + 'px'); el.style.transform = `translateX(${Math.min(dx, 24) * 0.3}px)`;
+  });
+  const end = async (e) => {
+    if (!el || e.pointerId !== pid) return;
+    const b = el, w = b.getBoundingClientRect().width, go = lock && dx > Math.max(90, w * 0.35), id = Number(b.dataset.id);
+    if (lock) swiped = Date.now();
+    if (go) { b.style.setProperty('--sw', '100%'); }
+    else { reset(true); el = null; return; }
+    let ev = null; try { ev = await cal.getEvent(id); } catch (err) { /* נמשיך בלי פרטים */ }
+    const yes = await ask(ev && ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true);
+    if (!yes) { reset(true); el = null; return; }
+    el = null;
+    try { await cal.remove(id); } catch (err) { b.style.setProperty('--sw', '0px'); b.classList.remove('swiping'); toast('המחיקה נכשלה'); return; }
+    attSet(id, []); toast('נמחק'); await render();
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', (e) => { if (el && e.pointerId === pid) { reset(true); el = null; } });
+  box.addEventListener('click', (e) => { if (Date.now() - swiped < 400) { e.stopPropagation(); e.preventDefault(); } }, true); // אחרי החלקה לא נפתח האירוע
+})();
 
 // ---------- לחיצה ארוכה על אירוע ברשימה: תפריט עריכה / מחיקה / ביטול ----------
 async function evMenu(id) {
@@ -1172,6 +1700,45 @@ $('title').onclick = () => { // בחירת תצוגה מהירה
 };
 applyLook();
 
+// ---------- חיפוש בכל הלוח (שנתיים אחורה ושנתיים קדימה) ----------
+async function openSearch() {
+  const body = subSheet('חיפוש', '<div class="row"><input id="sQ" placeholder="מה לחפש?" autocomplete="off"></div><div id="sR"><div class="hint">כותבים מילה: שם, מקום או הערה.</div></div>', closeSheet);
+  let all = null;
+  const inp = body.querySelector('#sQ'), box = body.querySelector('#sR');
+  inp.focus(); inp.oninput = () => show();
+  try { const vis = new Set(visibleCals().map((c) => c.id)); all = (await cal.events(Date.now() - 730 * 864e5, Date.now() + 730 * 864e5)).filter((e) => e.title !== BK_TITLE && (!st.cals.length || vis.has(e.calendarId))); } catch (e) { toast('החיפוש נכשל'); all = []; }
+  function show() {
+    if (!all) return;
+    const v = inp.value.trim().toLowerCase(), now = Date.now();
+    if (!v) { box.innerHTML = '<div class="hint">כותבים מילה: שם, מקום או הערה.</div>'; return; }
+    // הקרובים ביותר להיום קודם
+    const hit = all.filter((e) => [e.title, e.location, e.notes].join(' ').toLowerCase().includes(v)).sort((a, b) => Math.abs(a.begin - now) - Math.abs(b.begin - now)).slice(0, 60);
+    box.innerHTML = hit.map((e) => { const d = new Date(e.begin), u = e.allDay; return `<button class="row hit" data-at="${e.begin}" data-u="${u ? 1 : ''}"><i style="background:${e.color}"></i><span><b>${esc(e.title || '(ללא כותרת)')}</b><small>${u ? d.getUTCDate() : d.getDate()}.${(u ? d.getUTCMonth() : d.getMonth()) + 1}.${u ? d.getUTCFullYear() : d.getFullYear()} · ${evTime(e)}</small></span></button>`; }).join('') || '<div class="hint">לא נמצא.</div>';
+  }
+  show();
+  box.onclick = async (ev) => {
+    const b = ev.target.closest('[data-at]'); if (!b) return;
+    const d = new Date(+b.dataset.at), u = !!b.dataset.u, s = { y: u ? d.getUTCFullYear() : d.getFullYear(), m: (u ? d.getUTCMonth() : d.getMonth()) + 1, d: u ? d.getUTCDate() : d.getDate() };
+    subBack = null; closeSheet(); st.sel = s; st.y = s.y; st.m = s.m; st.view = 'month'; await render();
+  };
+}
+(() => {
+  if ($('findBtn')) return;
+  const b = document.createElement('button'); b.id = 'findBtn'; b.className = 'find'; b.setAttribute('aria-label', 'חיפוש');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
+  b.onclick = openSearch; document.querySelector('footer').appendChild(b);
+})();
+
+// שמות החגים לשנה וקצת קדימה, כדי שהיישומונים יציגו אותם כמו האפליקציה
+function widgetHols() {
+  const out = {};
+  for (let i = -45; i < 400; i++) {
+    const d = addDays(today.y, today.m, today.d, i), h = holsOf(d.y, d.m, d.d);
+    const f = h.find((x) => x.type !== 'rc') || h[0];
+    if (f) out[key(d.y, d.m, d.d)] = TYPE_COLOR[f.type] + '|' + holLabel(f.short); // צבע ושם קצר, כמו בלוח
+  }
+  return JSON.stringify(out);
+}
 // לחיצה על יישומון במסך הבית: קפיצה ליום שנלחץ, או אירוע חדש
 async function fromWidget(action) {
   closeSheet();
@@ -1180,6 +1747,17 @@ async function fromWidget(action) {
   st.sel = d; st.y = d.y; st.m = d.m; st.view = 'month';
   await render();
   if (action === 'new') openEditor({});
+}
+// "הוספה ליומן" מאתר או מאפליקציה אחרת: עורך אירוע חדש, ממולא מראש
+async function fromIncoming(data) {
+  const pre = incomingEvent(data);
+  if (!pre) { toast('לא הצלחתי לקרוא את האירוע שנשלח'); return; }
+  closeSheet();
+  const a = new Date(pre.begin);
+  const d = pre.allDay ? { y: a.getUTCFullYear(), m: a.getUTCMonth() + 1, d: a.getUTCDate() } : { y: a.getFullYear(), m: a.getMonth() + 1, d: a.getDate() };
+  st.sel = d; st.y = d.y; st.m = d.m; st.view = 'month';
+  await render();
+  openEditor({ pre });
 }
 (async function start() {
   try { st.granted = await cal.init(); } catch (e) { st.granted = false; }
@@ -1193,26 +1771,20 @@ async function fromWidget(action) {
   await render();
   window.__otaOk && window.__otaOk(); // הגרסה עלתה תקין
   notesInit(); checkNative();
-  cal.onWidget(fromWidget);
+  cal.onWidget(fromWidget); cal.onIncoming(fromIncoming);
   // מנגנון הטעינה הישן היה מעדכן לבד. מפנים אותו לערוץ ריק (שמור לתיקון חירום), ומכאן העדכון רק בלחיצה
   if (cal.NATIVE) localStorage.setItem('otaBase', SITE + 'manual/');
   checkUpdate(false);
   const lastVer = ls('lastVer', null);
-  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) whatsNew(); lsSet('lastVer', VERSION); }
+  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) whatsNew(verNum(lastVer)); lsSet('lastVer', VERSION); }
   monthTip();
   if (ga.length > 1 && !st.mainAcct) pickAccount(false);
-  if (st.granted && !ls('tplSeeded2', false) && (st.mainAcct || !ga.length)) { // תבניות להשלמה מהאירועים של חצי השנה האחרונה (פעם אחת)
-    try {
-      const evs = await cal.events(Date.now() - 180 * 864e5, Date.now() + 30 * 864e5);
-      const vis = new Set(visibleCals().map((c) => c.id)), t = tpls();
-      for (const e of evs.sort((a, b) => a.begin - b.begin)) if (e.title && e.title !== BK_TITLE && vis.has(e.calendarId)) t[e.title] = { color: e.color, alert: '', rrule: e.rrule || '', location: e.location || '', allDay: e.allDay, start: e.allDay ? '' : timeStr(e.begin), durMin: e.allDay ? 0 : Math.round((e.end - e.begin) / 60000), cal: e.calendarId };
-      lsSet('tpl', t); lsSet('tplSeeded2', true);
-    } catch (e) { /* לא קריטי */ }
-  }
 })();
 window.addEventListener('resize', () => { if (st.view === 'month') render(false); });
 let lastCheck = Date.now();
 setInterval(() => { if (!document.hidden) checkUpdate(false); }, 30 * 60000); // גם כשהאפליקציה נשארת פתוחה
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkUpdate(false); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; const n = new Date(); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); render(); });
-window.__app = { st, setView, zoom };
+window.__app = { levels, st, setView, zoom, fromIncoming, step, render };
+// אחרי שהגופן נטען מציירים שוב, כדי שהמדידה של הטקסט תהיה זהה בכל ציור
+if (document.fonts) document.fonts.ready.then(() => twCache.clear()).then(() => { if (st.view === 'month') render(false); });
