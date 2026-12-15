@@ -818,7 +818,7 @@ function monthPane(n) {
   const fits = (rh) => levels().reduce((best, v, i) => (rh >= v - 1 ? i : best), 0);
   const move = () => {
     frame = 0; if (y0 == null) return;
-    const L = levels(), raw = Math.round(Math.max(L[0], Math.min(L[3], rh0 + ((y - y0) / mv.weeks.length) * 1.6)));
+    const L = levels(), raw = Math.round(Math.max(L[0], Math.min(L[4], rh0 + ((y - y0) / mv.weeks.length) * 1.9)));
     if (raw === mv.rh) return;
     const n = fits(raw);
     if (n < lv) content(n); // מתכווצים: קודם מקטינים את התוכן
@@ -1290,9 +1290,21 @@ new MutationObserver(() => {
 }).observe(document.getElementById('sheet'), { childList: true, subtree: true });
 
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
-const NEWS = ['זמני כניסת ויציאת שבת תמיד ראשונים במשבצת, והחגים מתחתם', 'ר״ח מסומן בתג קטן ליד המספר', 'בהגדרות: "איך חגים נראים בלוח" (פס, טקסט או קו)', 'שעות הצום בתחתית המשבצת, עם הכיתוב "תחילת צום" או "סוף צום"', 'צום יום כיפור מסומן עכשיו כמו שאר הצומות', 'חמש מדרגות גובה בגרירת הפס שמתחת ללוח', 'ביום בלי חג, האירועים צמודים למספר', 'כרטיס שבת וצום קטן יותר ברשימת היום, ובו גם הדלקת נרות אחרי צאת הכוכבים', 'מעבר בין חודשים חלק, בלי קפיצה בגובה הלוח', 'במיקום של אירוע, מקש ירידת השורה במקלדת יורד שורה', 'תוקן חיתוך טקסט במסכים צרים ובכתב גדול'];
-function whatsNew() {
-  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.map((t) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
+// כל שורה: [מהגרסה, הטקסט]. החלון מציג רק מה שנוסף אחרי הגרסה שהיתה מותקנת קודם
+const NEWS = [
+  [29, 'סדר קבוע בכל יום: חגים למעלה בפס רצוף, ראש חודש מתחתם, ואז האירועים שלך'], [29, 'ראש חודש וחגים מסומנים פעם אחת בלבד'], [29, 'ראש חודש של יומיים מוצג כפס אחד'],
+  [29, 'מסך "היומנים שלי" מסודר: העיקריים למעלה והשאר מקופלים'], [29, 'זמני שבת, חג וצום בלוח (מדליקים בהגדרות), וכרטיס שבת עם הפרשה'], [29, 'גוון לבן ושלושה גדלי כתב'],
+  [29, '"היומנים שלי" מסודר בקבוצות, והסבר ליומן משותף'], [29, 'הלוח מופיע ב"הוספה ליומן" של אתרים ואפליקציות'], [29, 'התראה אחת לאירוע (שעה לפני) ולא שתיים'],
+  [36, 'זמני כניסת ויציאת שבת תמיד ראשונים במשבצת, והחגים מתחתם'], [36, 'ר״ח מסומן בתג קטן ליד המספר'], [36, 'בהגדרות: "איך חגים נראים בלוח" (פס, טקסט או קו)'],
+  [36, 'שעות הצום בתחתית המשבצת'], [36, 'חמש מדרגות גובה בגרירת הפס שמתחת ללוח'], [36, 'ביום בלי חג, האירועים צמודים למספר'], [36, 'כרטיס שבת וצום קטן יותר ברשימת היום'], [36, 'תוקן חיתוך טקסט במסכים צרים ובכתב גדול'],
+  [37, 'מעבר בין חודשים חלק, בלי קפיצה בגובה הלוח'], [37, 'צום יום כיפור מסומן כמו שאר הצומות'], [37, 'בצומות כתוב "תחילת צום" ו"סוף צום" עם השעה'], [37, 'ברשימת היום, כרטיס הצום מחליף את שם החג הכפול'],
+  [37, 'בכרטיס צום כיפור: נרות, תחילת צום וסוף צום, לפי העיר שבחרת לכל אחד'], [37, 'ערב כיפור: בלי פס "ערב חג" כשהצום מוצג'], [37, 'כרטיס שבת אחד שכולל גם הדלקת נרות אחרי צאת הכוכבים'],
+  [37, 'במיקום של אירוע, מקש ירידת השורה במקלדת יורד שורה'], [37, 'החלקה ימינה על אירוע ברשימת היום מוחקת אותו, אחרי שאלה'],
+];
+const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
+function whatsNew(prev = 0) {
+  if (!NEWS.some(([v]) => v > prev)) return;
+  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.filter(([v]) => v > prev).map(([, t]) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
 }
 
@@ -1594,6 +1606,40 @@ $('d').onclick = async (e) => {
   const b = e.target.closest('button.ev'); if (b) openEditor({ id: Number(b.dataset.id) });
 };
 
+// ---------- החלקה ימינה על אירוע ברשימה: מחיקה, אחרי שאלה ----------
+(function swipeDelete() {
+  const box = $('d'); let el = null, x0 = 0, y0 = 0, pid = null, lock = false, dx = 0, swiped = 0;
+  const reset = (smooth) => { if (!el) return; el.style.transition = smooth ? 'background-size .18s, transform .18s' : ''; el.style.setProperty('--sw', '0px'); el.style.transform = ''; el.classList.remove('swiping'); };
+  box.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button.ev[data-id]'); if (!b || e.target.closest('[data-done],[data-go]') || !e.isPrimary) return;
+    el = b; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; lock = false; dx = 0;
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!el || e.pointerId !== pid) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!lock) {
+      if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { el = null; return; } // גלילה אנכית: לא נוגעים
+      if (mx > 12 && mx > Math.abs(my) * 1.5) { lock = true; el.classList.add('swiping'); try { el.setPointerCapture(pid); } catch (err) { /* האצבע כבר עלתה */ } } else return;
+    }
+    dx = Math.max(0, mx); el.style.transition = ''; el.style.setProperty('--sw', dx + 'px'); el.style.transform = `translateX(${Math.min(dx, 24) * 0.3}px)`;
+  });
+  const end = async (e) => {
+    if (!el || e.pointerId !== pid) return;
+    const b = el, w = b.getBoundingClientRect().width, go = lock && dx > Math.max(90, w * 0.35), id = Number(b.dataset.id);
+    if (lock) swiped = Date.now();
+    if (go) { b.style.setProperty('--sw', '100%'); }
+    else { reset(true); el = null; return; }
+    let ev = null; try { ev = await cal.getEvent(id); } catch (err) { /* נמשיך בלי פרטים */ }
+    const yes = await ask(ev && ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true);
+    if (!yes) { reset(true); el = null; return; }
+    el = null;
+    try { await cal.remove(id); } catch (err) { b.style.setProperty('--sw', '0px'); b.classList.remove('swiping'); toast('המחיקה נכשלה'); return; }
+    attSet(id, []); toast('נמחק'); await render();
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', (e) => { if (el && e.pointerId === pid) { reset(true); el = null; } });
+  box.addEventListener('click', (e) => { if (Date.now() - swiped < 400) { e.stopPropagation(); e.preventDefault(); } }, true); // אחרי החלקה לא נפתח האירוע
+})();
+
 // ---------- לחיצה ארוכה על אירוע ברשימה: תפריט עריכה / מחיקה / ביטול ----------
 async function evMenu(id) {
   let ev; try { ev = await cal.getEvent(id); } catch (e) { return; }
@@ -1708,7 +1754,7 @@ async function fromIncoming(data) {
   if (cal.NATIVE) localStorage.setItem('otaBase', SITE + 'manual/');
   checkUpdate(false);
   const lastVer = ls('lastVer', null);
-  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) whatsNew(); lsSet('lastVer', VERSION); }
+  if (/^[0-9.]+$/.test(VERSION)) { if (lastVer && lastVer !== VERSION) whatsNew(verNum(lastVer)); lsSet('lastVer', VERSION); }
   monthTip();
   if (ga.length > 1 && !st.mainAcct) pickAccount(false);
 })();

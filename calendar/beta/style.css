@@ -468,3 +468,8 @@ body.t4 .sw3 i{box-shadow:0 0 0 1px #0003}
 .zl.z-fast{font-size:calc(9px*var(--fs));letter-spacing:-.3px;font-weight:600}
 .zl.z-fast.lbl{font-size:calc(8px*var(--fs));font-weight:500;opacity:.8;line-height:calc(9px*var(--fs));height:calc(9px*var(--fs))}
 @media (max-width:345px){.c .rcm{font-size:calc(7px*var(--fs));padding:0 1px;margin-inline-start:1px}.c .top .n{font-size:calc(15px*var(--fs))}}
+
+/* החלקה ימינה על אירוע: פס אדום גדל מהשמאל, "מחיקה" נחשף */
+#d button.ev{touch-action:pan-y;position:relative;--sw:0px}
+#d button.ev.swiping{background-image:linear-gradient(90deg,#d64545,#d64545);background-repeat:no-repeat;background-size:var(--sw) 100%;background-position:left;overflow:hidden}
+#d button.ev.swiping::after{content:'מחיקה';position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#fff;font-weight:700;font-size:13px}
