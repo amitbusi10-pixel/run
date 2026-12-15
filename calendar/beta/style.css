@@ -473,3 +473,25 @@ body.t4 .sw3 i{box-shadow:0 0 0 1px #0003}
 #d button.ev{touch-action:pan-y;position:relative;--sw:0px}
 #d button.ev.swiping{background-image:linear-gradient(90deg,#d64545,#d64545);background-repeat:no-repeat;background-size:var(--sw) 100%;background-position:left;overflow:hidden}
 #d button.ev.swiping::after{content:'מחיקה';position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#fff;font-weight:700;font-size:13px}
+
+/* שורות אוטומטיות ברשימת היום (זמנים, חגים): אותו גודל כתב קטן ושקט, לא גדול מהאירועים שלך */
+div.ev .tt{font-size:calc(14px*var(--fs))}div.ev .tm{font-size:calc(11px*var(--fs))}
+.ev.zrow{min-height:0;padding:5px 12px}
+.ev.zrow .ztime{font-size:calc(14px*var(--fs));font-weight:700}
+
+/* צאת החג (וכניסתו): אותו עיצוב כמו שבת, בצבע החג */
+.z-out.ho,.z-rt.ho{background:#e0852e;color:#2b1500}.zl.z-out.ho.s-line,.c.sel .zl.z-out.ho.s-line,.zl.z-rt.ho.s-line{border-color:#e0852e;background:none;color:var(--ink)}
+.ev.zcard.chag{border-inline-start-color:#e0852e}.zcols span.out.ho,.zcols span.rt.ho{border-color:#e0852e}.zcols span.in.ho,.zcols span.nr.ho{border-color:#f2a53a}
+/* פסי חגים דקים יותר: פחות מקום, אותה קריאות */
+.band:not(.thin):not(.txt){height:calc(11.5px*var(--fs));line-height:calc(11.5px*var(--fs));font-size:calc(8.8px*var(--fs));border-radius:4px}
+.band.slim:not(.thin):not(.txt){height:calc(9px*var(--fs));line-height:calc(9px*var(--fs));font-size:calc(7.6px*var(--fs));font-weight:700;border-radius:3px;margin-inline:3px}
+
+/* חגים בלי פס: צבע עדין על כל משבצת בטווח, או קו צבע בתחתית המשבצת. השם קטן בתחתית ולא תופס מקום */
+.band.tint,.band.edge{margin-top:0!important;height:var(--rh)!important;display:flex;align-items:flex-end;justify-content:center;line-height:1;padding-bottom:3px;box-sizing:border-box;font-size:calc(7.8px*var(--fs));font-weight:700;border-radius:8px}
+.band.tint{background:color-mix(in srgb,var(--bc) 26%,transparent)!important;color:var(--ink);outline:1px solid color-mix(in srgb,var(--bc) 60%,transparent);outline-offset:-1px}
+.band.edge{background:none!important;color:var(--bc);border-bottom:4px solid var(--bc);border-radius:0;padding-bottom:5px}
+
+/* סגנון "קו בכל משבצת": קו צבע בתחתית כל משבצת בנפרד, ושם החג בקטן מעליו */
+.c.hedge .foot{bottom:4px}
+.hbar{position:absolute;left:-1px;right:-1px;bottom:-4px;height:3px;border-radius:0 0 8px 8px;pointer-events:none}
+.hl{display:block;text-align:center;font-style:normal;font-weight:700;line-height:calc(9.5px*var(--fs));white-space:nowrap;overflow:hidden}

@@ -79,7 +79,7 @@ const fastOne = (marks) => {
   return `<i class="zl z-fast" style="font-size:${fitPx(t2, 9.5 * st.prefs.fs, w)}px">${t2}</i>`;
 };
 const zPars = (marks) => marks.filter((x) => x.kind === 'par').flatMap((x) => x.text.split('־'));
-const zTimeHtml = (x) => false ? `<i class="zl z-${x.kind} s-${st.prefs.zStyle}" style="font-size:${fitPx('נרות ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"><small style="font-size:.78em;opacity:.8">נרות</small> ${x.t}</i>` : x.kind === 'fast' ? `<i class="zl z-fast" style="font-size:${fitPx(x.t, 8.5 * st.prefs.fs, cellW() - 4)}px">${x.t}</i>` : `<i class="zl z-${x.kind} s-${st.prefs.zStyle}"${st.prefs.zStyle === 'words' ? ` style="font-size:${fitPx(Z_LABEL[x.kind] + ' ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"` : ''}>${st.prefs.zStyle === 'words' ? `<b>${Z_LABEL[x.kind]}</b> ` : ''}${x.t}</i>`;
+const zTimeHtml = (x) => x.kind === 'fast' ? `<i class="zl z-fast" style="font-size:${fitPx(x.t, 8.5 * st.prefs.fs, cellW() - 4)}px">${x.t}</i>` : `<i class="zl z-${x.kind}${/החג/.test(x.text || '') ? ' ho' : ''} s-${st.prefs.zStyle}"${st.prefs.zStyle === 'words' ? ` style="font-size:${fitPx(Z_LABEL[x.kind] + ' ' + x.t, 9.5 * st.prefs.fs, cellW() - 5)}px;letter-spacing:-.3px"` : ''}>${st.prefs.zStyle === 'words' ? `<b>${Z_LABEL[x.kind]}</b> ` : ''}${x.t}</i>`;
 // שם ארוך מוקטן בדיוק עד שנכנס ברוחב המשבצת
 const fitPx = (t, base, room) => Math.min(base, (base * room) / (textW(t) * 1.14 * (base / (9.5 * st.prefs.fs)))).toFixed(1);
 const parHtml = (t) => `<i class="zl z-par" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${esc(t)}</i>`;
@@ -113,13 +113,21 @@ function zRowsHtml(y, m, d) {
       marks = marks.filter((x) => x.kind !== 'par' && x !== inn && x !== out && x !== rt && x !== nr);
     }
   }
-  const fe = one(marks, 'fe'), fs = one(marks, 'fs') || (fe && one(nextDay(y, m, d, -1), 'fs')); // תשעה באב מתחיל בערב שלפני
+  // צום: כל יום מציג רק את שלו (בצום שחוצה לילה: ביום הראשון התחלה, ביום השני סוף), עם שם הצום בשני הימים
+  const fe = one(marks, 'fe'), fs = one(marks, 'fs'), nfe = fs && !fe ? one(nextDay(y, m, d, 1), 'fe') : null;
   if (fs || fe) {
-    const title = fe ? fe.text.replace(/^סוף /, '') : fs.text.replace(/^תחילת /, '');
-    // יום כיפור: גם הדלקת נרות (לפי העיר של חג או שבת, שיכולה להיות אחרת מעיר הצום)
-    const cn = /כיפור/.test(title) ? (one(marks, 'in') || one(nextDay(y, m, d, -1), 'in')) : null, fc = (fe || fs).city;
+    const title = fe ? fe.text.replace(/^סוף /, '') : nfe ? nfe.text.replace(/^סוף /, '') : fs.text.replace(/^תחילת /, '');
+    // יום כיפור: מדליקים נרות רק בערב החג (היום שבו הצום מתחיל), לפי העיר של חג או שבת
+    const cn = fs && /כיפור/.test(title) ? one(marks, 'in') : null, fc = (fe || fs).city;
     html += zCard('fast', title, [cn && ['in', 'נרות' + (cn.city && cn.city !== fc ? ' (' + cn.city + ')' : ''), cn.t], fs && ['fs', 'תחילה', fs.t], fe && ['fe', 'סוף', fe.t]].filter(Boolean), fc);
     marks = marks.filter((x) => x.kind !== 'fs' && x.kind !== 'fe' && x !== cn);
+  }
+  // כניסה ויציאה של חג (לא שבת): כרטיס אחד כמו של שבת, בצבע החג
+  const hm = marks.filter((x) => ['in', 'nr', 'out', 'rt'].includes(x.kind));
+  if (hm.length) {
+    const lab = { in: 'כניסה', nr: 'הדלקת נרות', out: 'יציאה', rt: 'ר״ת' }, only = hm.length === 1 ? hm[0].kind : '';
+    html += zCard('chag', only === 'out' ? 'צאת החג' : only === 'in' ? 'כניסת החג' : 'חג', hm.map((x) => [x.kind + ' ho', lab[x.kind], x.t]), hm[0].city);
+    marks = marks.filter((x) => !hm.includes(x));
   }
   return html + marks.map(zRow).join('');
 }
@@ -243,7 +251,7 @@ const rhFor = (n) => HEADPX() + n * SLOTPX() + FOOTPX() + PADPX;
 // חמש מדרגות: ארבע במרווחים שווים עד הגובה שעוד משאיר ברשימת היום מקום נוח לשני אירועים, והחמישית ממלאת את המסך
 const PANEL_MIN = 150;
 const levels = () => {
-  const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))), W = 6; // לפי שש שורות: אותו גובה משבצת בכל החודשים, ולכן המעבר בין חודשים חלק
+  const lo = Math.round(BASEPX() + 18), hi = Math.max(lo, Math.floor(rhFor(mv.nmax))), W = (mv.weeks || []).length || 5;
   const mid = Math.max(lo, Math.min(hi - 6, Math.floor((availGridHeight() - 6 - PANEL_MIN) / W) - 4));
   return [0, 1, 2, 3].map((i) => Math.round(lo + ((mid - lo) * i) / 3)).concat(hi);
 };
@@ -259,7 +267,7 @@ function cellHtml(c) {
 }
 // כל משבצת מחליטה לעצמה מה נכנס בה: קודם פס מלא, אחר כך פס נמוך עם כתב קטן, אחר כך קו צבע, ובסוף נקודה.
 // משבצת עם משימה אחת שומרת אותה גם כשאחרת, עמוסה יותר, כבר מצטמצמת.
-const FULL = () => 14 * st.prefs.fs + 1, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
+const FULL = () => 11.5 * st.prefs.fs + 1.5, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
 function cellPlan(n, space) {
   if (!n) return [];
   if (n * FULL() <= space) return Array(n).fill('');
@@ -297,8 +305,10 @@ function fillRow(row) {
   }
   const rows = segs.reduce((mx, x) => Math.max(mx, x.slot + 1), 0);
   // אין מקום לשמות: הפסים נשארים רצופים, רק דקים
-  const hsty = st.prefs.hStyle || 'band', step0 = hsty === 'line' ? 5 : hsty === 'text' ? MINI() + 3 : FULL();
-  const depth = cells.map((el, i) => segs.reduce((mx, x) => (i >= x.a && i <= x.b ? Math.max(mx, x.slot + 1) : mx), 0));
+  const hsty = st.prefs.hStyle || 'band', step0 = hsty === 'line' ? 5 : hsty === 'text' ? MINI() + 3 : hsty === 'slim' ? 9 * st.prefs.fs + 1.5 : hsty === 'tint' || hsty === 'edge' ? 0 : FULL();
+  const edge = hsty === 'edge'; // קו תחתון בכל משבצת ושם החג בקטן למטה, בלי פס ארוך
+  const hlOf = (i) => (edge ? segs.filter((x) => i >= x.a && i <= x.b && !x.rc) : []);
+  const depth = edge ? cells.map(() => 0) : cells.map((el, i) => segs.reduce((mx, x) => (i >= x.a && i <= x.b ? Math.max(mx, x.slot + 1) : mx), 0));
   const times = cells.map((el) => {
     const marks = marksOf(+el.dataset.y, +el.dataset.mo, +el.dataset.d);
     return { marks, under: zTimes(marks).length + (st.prefs.parPos === 'bottom' ? 0 : zPars(marks).length), below: (st.prefs.parPos === 'bottom' ? zPars(marks).length : 0) + (marks.some((x) => x.kind === 'fs' || x.kind === 'fe') ? 2 : 0) };
@@ -310,14 +320,17 @@ function fillRow(row) {
   const thin = hsty === 'line' || base + tl + rows * step0 > rh, step = thin ? Math.max(2, Math.min(5, Math.floor((rh - base - tl - 1) / Math.max(1, rows)))) : step0;
   let ov = row.querySelector(':scope > .bands');
   if (!ov) { ov = document.createElement('div'); ov.className = 'bands'; row.appendChild(ov); }
-  ov.innerHTML = segs.map((x) => `<i class="band${thin ? ' thin' : ''}${hsty === 'text' && !thin ? ' txt' : ''}${x.rc ? ' rc' : ''}" style="--bc:${x.c};grid-column:${x.a + 1}/${x.b + 2};margin-top:${base + tl + x.slot * step + 1}px;background:${x.c}">${thin ? '' : esc(x.b > x.a ? bandLabel(x.name, x.b - x.a + 1) : holLabel(x.short))}</i>`).join('');
+  ov.innerHTML = edge ? '' : segs.map((x) => `<i class="band${thin ? ' thin' : ''}${hsty === 'slim' && !thin ? ' slim' : ''}${hsty === 'tint' ? ' tint' : ''}${hsty === 'text' && !thin ? ' txt' : ''}${x.rc ? ' rc' : ''}" style="--bc:${x.c};grid-column:${x.a + 1}/${x.b + 2};margin-top:${base + tl + x.slot * step + 1}px;background:${x.c}">${thin ? '' : esc(x.b > x.a ? bandLabel(x.name, x.b - x.a + 1) : holLabel(x.short))}</i>`).join('');
   cells.forEach((el, i) => {
     const y = +el.dataset.y, mo = +el.dataset.mo, d = +el.dataset.d, { marks, under, below } = times[i];
     const hrsI = zTimes(marks).length, ownN = tlN >= under ? under : tlN >= hrsI ? hrsI : 0;
     const bandH = depth[i] ? tl + depth[i] * step : ownN * line; // בלי חג: האירועים צמודים למספר ולשעות של אותו יום
-    const fits = tlN >= under && rh >= base + bandH + below * line;
+    const hl = hlOf(i), fastDay = edge && marks.some((x) => x.kind === 'fs' || x.kind === 'fe'), hlPx = hl.length ? hl.length * 9.5 * st.prefs.fs + 3 : 0;
+    const fits = tlN >= under && rh >= base + bandH + below * line + hlPx;
+    const hlOn = hl.length && (fits || rh >= base + bandH + hlPx);
+    el.classList.toggle('hedge', !!(hl.length || fastDay)); el.style.setProperty('--hb', hl.length ? hl[0].c : TYPE_COLOR.fast);
     const oneLn = !fits && marks.some((x) => x.kind === 'fs' || x.kind === 'fe') && rh >= base + bandH + line + 2;
-    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = fits ? below * line : oneLn ? line : 0;
+    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = (fits ? below * line : oneLn ? line : 0) + (hlOn ? hlPx : 0);
     const zm = el.querySelector('.zm');
     // אין מקום גם לפרשה: נשארות השעות בלבד, כדי שיום שישי ושבת ייראו אותו דבר
     const hours = zTimes(marks), onlyHours = !fits && hours.length && tlN >= hours.length;
@@ -325,6 +338,8 @@ function fillRow(row) {
     zm.innerHTML = fits ? zCellHtml(marks) : onlyHours ? hours.map(zTimeHtml).join('') : '';
     if (!fits && !oneLn && depth[i] && tlN > hrsI && marks.some((x) => x.kind === 'fs' || x.kind === 'fe')) zm.innerHTML += fastOne(marks); // בשורה הפנויה למעלה, כשאין מקום למטה
     el.querySelector('.foot').innerHTML = fits ? (st.prefs.parPos === 'bottom' ? zPars(marks).map(parHtml).join('') : '') + fastFoot(marks) : oneLn ? fastOne(marks) : '';
+    if (hl.length || fastDay) el.querySelector('.foot').insertAdjacentHTML('beforeend', `<b class="hbar" style="background:${hl.length ? hl[0].c : TYPE_COLOR.fast}"></b>`);
+    if (hlOn) el.querySelector('.foot').insertAdjacentHTML('beforeend', hl.map((x) => { const t = holLabel(x.short); return `<i class="hl" style="color:${x.c};font-size:${fitPx(t, 7.8 * st.prefs.fs, cellW() - 4)}px">${t}</i>`; }).join(''));
     el.querySelector(':scope > .dots')?.remove(); el.querySelector(':scope > .mk')?.remove();
     const items = (byDay.get(key(y, mo, d)) || []).map((e) => ({ ...chipFit(e.title || '(ללא כותרת)'), c: e.color, done: isDone(e) }));
     const plan = cellPlan(items.length, rh - top - foot - 1);
@@ -544,7 +559,7 @@ function dayItemsHtml(y, m, d) {
   let html = '';
   const fastShown = card.includes('zcard fast');
   html += card;
-  for (const x of [...hs].sort((x, z) => (x.type === 'rc') - (z.type === 'rc')).filter((h) => !(fastShown && (h.type === 'fast' || h.key === 'YK')))) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
+  for (const x of [...hs].sort((x, z) => (x.type === 'rc') - (z.type === 'rc')).filter((h) => !(fastShown && (h.type === 'fast' || h.key === 'YK' || h.key === 'EYK')))) html += `<div class="ev" style="cursor:default"><i style="background:${x.grp ? TYPE_COLOR.hol : TYPE_COLOR[x.type]}"></i><div><div class="tt">${esc(x.name)}</div><div class="tm">מחושב אוטומטית</div></div></div>`;
   for (const e of list) html += `<button class="ev${isDone(e) ? ' done' : ''}" data-id="${e.id}"><i style="background:${e.color}"></i><div class="evx"><div class="tt">${esc(e.title || '(ללא כותרת)')}</div><div class="tm">${evTime(e)}${e.rrule ? ' · חוזר' : ''}${e.location ? ' · ' + esc(e.location) : ''}${ls('attIds', []).includes(e.id) ? ' · 📎' : ''}</div></div>${e.location && on('cWaze') ? `<span class="evnav" data-go="${esc(e.location)}" role="button" aria-label="ניווט ב-Waze">${ic('waze')}</span>` : ''}<span class="evok" data-done="${doneKey(e)}" role="button" aria-label="סימון בוצע">✓</span></button>`;
   return html || '<div class="none">אין אירועים ביום הזה</div>';
 }
@@ -818,7 +833,7 @@ function monthPane(n) {
   const fits = (rh) => levels().reduce((best, v, i) => (rh >= v - 1 ? i : best), 0);
   const move = () => {
     frame = 0; if (y0 == null) return;
-    const L = levels(), raw = Math.round(Math.max(L[0], Math.min(L[4], rh0 + ((y - y0) / mv.weeks.length) * 1.9)));
+    const L = levels(), raw = Math.round(Math.max(L[0], Math.min(L[3], rh0 + ((y - y0) / mv.weeks.length) * 1.6)));
     if (raw === mv.rh) return;
     const n = fits(raw);
     if (n < lv) content(n); // מתכווצים: קודם מקטינים את התוכן
@@ -1300,6 +1315,8 @@ const NEWS = [
   [37, 'מעבר בין חודשים חלק, בלי קפיצה בגובה הלוח'], [37, 'צום יום כיפור מסומן כמו שאר הצומות'], [37, 'בצומות כתוב "תחילת צום" ו"סוף צום" עם השעה'], [37, 'ברשימת היום, כרטיס הצום מחליף את שם החג הכפול'],
   [37, 'בכרטיס צום כיפור: נרות, תחילת צום וסוף צום, לפי העיר שבחרת לכל אחד'], [37, 'ערב כיפור: בלי פס "ערב חג" כשהצום מוצג'], [37, 'כרטיס שבת אחד שכולל גם הדלקת נרות אחרי צאת הכוכבים'],
   [37, 'במיקום של אירוע, מקש ירידת השורה במקלדת יורד שורה'], [37, 'החלקה ימינה על אירוע ברשימת היום מוחקת אותו, אחרי שאלה'],
+  [42, 'תוקן: גרירת גובה הלוח חזרה לחמש מדרגות כמו בגרסה 1.36'],
+  [42, 'צומות: בכל יום כרטיס עם שם הצום והזמן של אותו יום (תחילה ביום הראשון, סוף ביום השני)'], [42, 'נרות מופיעים רק בערב יום כיפור, ובלי שורה כפולה של "ערב יום כיפור"'],
 ];
 const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
 function whatsNew(prev = 0) {
@@ -1458,7 +1475,7 @@ function openSettings() {
     ${zBlock('zHo', 'כניסת ויציאת חג', 'zCityHo')}
     ${zBlock('zFast', 'תחילת וסוף צום', 'zCityFa')}
     ${srow('פרשת השבוע', tg('zPar', p.zPar))}
-    ${srow('איך חגים נראים בלוח', seg('hStyle', [['band', 'פס'], ['text', 'טקסט קטן'], ['line', 'קו צבע']], p.hStyle), 'data-stack="1"')}
+    ${srow('איך חגים נראים בלוח', seg('hStyle', [['band', 'פס'], ['slim', 'פס דק'], ['text', 'טקסט קטן'], ['line', 'קו צבע'], ['tint', 'רקע עדין'], ['edge', 'קו בכל משבצת']], p.hStyle), 'data-stack="1"')}
     ${srow('איפה הפרשה במשבצת', seg('parPos', [['under', 'מתחת לשעה'], ['bottom', 'בתחתית']], p.parPos), 'data-stack="1"')}
     ${srow('להציג גם רבנו תם ביום', tg('zRt', p.zRt))}
     ${srow('איך השעות נראות בלוח', seg('zStyle', [['line', 'קו צבע'], ['pill', 'רקע צבע'], ['words', 'עם מילה']], p.zStyle), 'data-stack="1"')}
