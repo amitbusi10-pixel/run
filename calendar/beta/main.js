@@ -1226,7 +1226,16 @@ async function checkNative() {
     if (!m.native || !have || have >= m.native) return;
     const el = document.createElement('div'); el.className = 'upd';
     el.innerHTML = '<span>יש גרסה חדשה של לוח שנה</span><button data-go>לעדכן</button><button data-no>אחר כך</button>';
-    el.onclick = (e) => { if (e.target.hasAttribute('data-go')) window.open(base, '_blank'); if (e.target.tagName === 'BUTTON') el.remove(); };
+    el.onclick = async (e) => {
+      if (e.target.hasAttribute('data-no')) { el.remove(); return; }
+      if (!e.target.hasAttribute('data-go')) return;
+      el.querySelector('span').textContent = 'מוריד… בסיום לוחצים "התקנה"';
+      try { await cal.installUpdate(base + 'luach-shana.apk?v=' + m.native); el.remove(); }
+      catch (err) {
+        if (String(err && err.message).includes('permission')) { el.querySelector('span').textContent = 'אשר "התקנה ממקור זה", חזור לכאן ולחץ שוב "לעדכן"'; return; }
+        window.open(base, '_blank'); el.remove(); // גרסה ישנה בלי עדכון בלחיצה אחת: דרך דף ההורדה
+      }
+    };
     document.body.appendChild(el);
   } catch (e) { /* בלי אינטרנט */ }
 }
@@ -1338,15 +1347,17 @@ const NEWS = [
   [53, 'ימי שואה, זיכרון, עצמאות וירושלים נכתבים בשמם במשבצת'],
   [53, 'שמות שנשמרו: עיפרון לעריכה, וטופס מלא כמו אירוע חדש (מיקום והערות)'],
   [53, 'גרירת הלוח חלקה בכל 5 המדרגות'],
-  [53, 'לוח שנה מופיע ב"פתיחה באמצעות" מתוך Gmail ואפליקציות אחרות'],
-  [51, 'תוקן: יישומון החודש לא נטען ("לא ניתן להוסיף widget")'],
+  [56, 'עדכון בלחיצה אחת: כשיש גרסה חדשה לוחצים "לעדכן" ואז "התקנה"', 'a'],
+  [53, 'לוח שנה מופיע ב"פתיחה באמצעות" מתוך Gmail ואפליקציות אחרות', 'a'],
+  [51, 'תוקן: יישומון החודש לא נטען ("לא ניתן להוסיף widget")', 'a'],
   [51, 'תיקוני תצוגה בכל גדלי הכתב והמסך: ר״ח ליד מספר, קו החגים, חפיפות בשורות צום'],
-  [50, 'יישומון החודש: שם החג או הצום בקטן וקו צבע בתחתית כל משבצת, כמו באפליקציה'],
+  [50, 'יישומון החודש: שם החג או הצום בקטן וקו צבע בתחתית כל משבצת, כמו באפליקציה', 'a'],
 ];
 const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
 function whatsNew(prev = 0) {
-  if (!NEWS.some(([v]) => v > prev)) return;
-  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.filter(([v]) => v > prev).map(([, t]) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
+  const list = NEWS.filter(([v, , only]) => v > prev && !(only === 'a' && window.__WEBAPP)); // חדשות של אנדרואיד לא מוצגות באייפון
+  if (!list.length) return;
+  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${list.map(([, t]) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
 }
 
