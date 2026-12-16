@@ -495,3 +495,7 @@ div.ev .tt{font-size:calc(14px*var(--fs))}div.ev .tm{font-size:calc(11px*var(--f
 .c.hedge .foot{bottom:4px}
 .hbar{position:absolute;left:-1px;right:-1px;bottom:-4px;height:3px;border-radius:0 0 8px 8px;pointer-events:none}
 .hl{display:block;text-align:center;font-style:normal;font-weight:700;line-height:calc(9.5px*var(--fs));white-space:nowrap;overflow:hidden}
+
+/* כתב גדול: ר״ח ליד מספר דו-ספרתי לא יוצא מהמשבצת */
+.c .top{gap:1px}.c .top .rcm{font-size:calc(8px*var(--fs));padding:0 1px;margin-inline-start:0}
+.c .top:has(.rcm) .n{font-size:calc(15.5px*var(--fs))}

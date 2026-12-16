@@ -267,7 +267,7 @@ function cellHtml(c) {
 }
 // כל משבצת מחליטה לעצמה מה נכנס בה: קודם פס מלא, אחר כך פס נמוך עם כתב קטן, אחר כך קו צבע, ובסוף נקודה.
 // משבצת עם משימה אחת שומרת אותה גם כשאחרת, עמוסה יותר, כבר מצטמצמת.
-const FULL = () => 11.5 * st.prefs.fs + 1.5, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
+const FULL = () => 14 * st.prefs.fs + 1, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
 function cellPlan(n, space) {
   if (!n) return [];
   if (n * FULL() <= space) return Array(n).fill('');
@@ -331,7 +331,7 @@ function fillRow(row) {
     const hlOn = hl.length && (fits || rh >= base + bandH + hlPx);
     el.classList.toggle('hedge', !!(hl.length || fastDay)); el.style.setProperty('--hb', hl.length ? hl[0].c : TYPE_COLOR.fast);
     const oneLn = !fits && marks.some((x) => x.kind === 'fs' || x.kind === 'fe') && rh >= base + bandH + line + 2;
-    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = (fits ? below * line : oneLn ? line : 0) + (hlOn ? hlPx : 0);
+    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = (fits ? below * line : oneLn ? line : 0) + (hlOn ? hlPx : 0) + (hl.length || fastDay ? 4 : 0); // הקו התחתון מעלה את הכיתוב, ושמור לו מקום
     const zm = el.querySelector('.zm');
     // אין מקום גם לפרשה: נשארות השעות בלבד, כדי שיום שישי ושבת ייראו אותו דבר
     const hours = zTimes(marks), onlyHours = !fits && hours.length && tlN >= hours.length;
@@ -343,12 +343,12 @@ function fillRow(row) {
     if (hlOn) el.querySelector('.foot').insertAdjacentHTML('beforeend', hl.map((x) => { const t = holLabel(x.short); return `<i class="hl" style="color:${x.c};font-size:${fitPx(t, 7.8 * st.prefs.fs, cellW() - 4)}px">${t}</i>`; }).join(''));
     el.querySelector(':scope > .dots')?.remove(); el.querySelector(':scope > .mk')?.remove();
     const items = (byDay.get(key(y, mo, d)) || []).map((e) => ({ ...chipFit(e.title || '(ללא כותרת)'), c: e.color, done: isDone(e) }));
-    const plan = cellPlan(items.length, rh - top - foot - 1);
+    const plan = cellPlan(items.length, rh - top - foot - 1 - (foot ? 3 : 0)); // שומרים 3 פיקסלים בין האירועים לכיתוב התחתון
     const named = plan.filter((x) => x === '' || x === 'm' || x === 'br').length, rest = items.length - named;
     const box = el.querySelector('.chips');
     box.style.top = top + 'px';
     box.innerHTML = plan.map((p, k) => (p === '' || p === 'm' || p === 'br' ? `<i class="chip ${p}${items[k].done ? ' done' : ''}${k === named - 1 && rest && !plan.includes('more') ? ' stack' : ''}" style="background:${items[k].c}${items[k].fs ? `;font-size:${items[k].fs}px;letter-spacing:-.2px` : ''}${k === named - 1 && rest ? `;--c2:${items[named].c}` : ''}">${p === 'br' ? '' : esc(items[k].t)}</i>` : p === 'more' ? `<i class="more m">+${rest}</i>` : '')).join('');
-    if (plan.includes('dots') && rh - top - foot >= 4) el.insertAdjacentHTML('beforeend', `<b class="dots${rh - top - foot < 8 ? ' sm' : ''}" aria-label="${items.length} אירועים">${items.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
+    if (plan.includes('dots') && rh - top - foot >= 4) el.insertAdjacentHTML('beforeend', `<b class="dots${rh - top - foot < 8 ? ' sm' : ''}"${hl.length || fastDay ? ` style="bottom:${foot + 1}px"` : ''} aria-label="${items.length} אירועים">${items.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
   });
 }
 const fillAll = (root, cap) => root.querySelectorAll('.wk').forEach((row) => fillRow(row, cap));
@@ -1322,6 +1322,8 @@ const NEWS = [
   [48, 'חנוכה: במשבצת כתוב "חנוכה", וברשימת היום כתוב איזה נר מדליקים הערב (נר ראשון, שני…)'],
   [48, 'תוקן סוף צום יום כיפור: בצאת החג (19:14 בירושלים ב-2026), לא 10 דקות מוקדם מדי'],
   [48, 'צומות קלים: כניסה ויציאה מותאמות לאתרי הלוח (ישיבה, 2net, Hebcal)'],
+  [51, 'תוקן: יישומון החודש לא נטען ("לא ניתן להוסיף widget")'],
+  [51, 'תיקוני תצוגה בכל גדלי הכתב והמסך: ר״ח ליד מספר, קו החגים, חפיפות בשורות צום'],
   [50, 'יישומון החודש: שם החג או הצום בקטן וקו צבע בתחתית כל משבצת, כמו באפליקציה'],
 ];
 const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
