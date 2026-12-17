@@ -65,7 +65,7 @@ const fastFoot = (marks) => {
   if (!fs && !fe) return '';
   // כותרת קטנה שאומרת מה השעה: "צום" (מתחיל ונגמר באותו יום), "תחילת צום" (ערב) או "סוף צום" (בסוף הצום)
   const t = fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : (fe || fs).t, lbl = fs && fe ? 'צום' : fe ? 'סוף צום' : 'תחילת צום';
-  return `<i class="zl z-fast lbl">${lbl}</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
+  return `<i class="zl z-fast lbl" style="font-size:${fitPx(lbl, 8.5 * st.prefs.fs, cellW() - 2)}px;letter-spacing:-.3px">${lbl}</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
 };
 // אין מקום לשתי שורות: שורה אחת קטנה, "צום מ־18:38" או "צום עד 19:04"
 const fastOne = (marks) => {
@@ -267,7 +267,7 @@ function cellHtml(c) {
 }
 // כל משבצת מחליטה לעצמה מה נכנס בה: קודם פס מלא, אחר כך פס נמוך עם כתב קטן, אחר כך קו צבע, ובסוף נקודה.
 // משבצת עם משימה אחת שומרת אותה גם כשאחרת, עמוסה יותר, כבר מצטמצמת.
-const FULL = () => 11.5 * st.prefs.fs + 1.5, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
+const FULL = () => 14 * st.prefs.fs + 1, MINI = () => 10.5 * st.prefs.fs + 1, BAR = 5;
 function cellPlan(n, space) {
   if (!n) return [];
   if (n * FULL() <= space) return Array(n).fill('');
@@ -331,7 +331,7 @@ function fillRow(row) {
     const hlOn = hl.length && (fits || rh >= base + bandH + hlPx);
     el.classList.toggle('hedge', !!(hl.length || fastDay)); el.style.setProperty('--hb', hl.length ? hl[0].c : TYPE_COLOR.fast);
     const oneLn = !fits && marks.some((x) => x.kind === 'fs' || x.kind === 'fe') && rh >= base + bandH + line + 2;
-    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = (fits ? below * line : oneLn ? line : 0) + (hlOn ? hlPx : 0);
+    const top = base + bandH - (!depth[i] && !ownN ? 1.5 * st.prefs.fs : 0), foot = (fits ? below * line : oneLn ? line : 0) + (hlOn ? hlPx : 0) + (hl.length || fastDay ? 4 : 0); // הקו התחתון מעלה את הכיתוב, ושמור לו מקום
     const zm = el.querySelector('.zm');
     // אין מקום גם לפרשה: נשארות השעות בלבד, כדי שיום שישי ושבת ייראו אותו דבר
     const hours = zTimes(marks), onlyHours = !fits && hours.length && tlN >= hours.length;
@@ -343,12 +343,12 @@ function fillRow(row) {
     if (hlOn) el.querySelector('.foot').insertAdjacentHTML('beforeend', hl.map((x) => { const t = holLabel(x.short); return `<i class="hl" style="color:${x.c};font-size:${fitPx(t, 7.8 * st.prefs.fs, cellW() - 4)}px">${t}</i>`; }).join(''));
     el.querySelector(':scope > .dots')?.remove(); el.querySelector(':scope > .mk')?.remove();
     const items = (byDay.get(key(y, mo, d)) || []).map((e) => ({ ...chipFit(e.title || '(ללא כותרת)'), c: e.color, done: isDone(e) }));
-    const plan = cellPlan(items.length, rh - top - foot - 1);
+    const plan = cellPlan(items.length, rh - top - foot - 1 - (foot ? 3 : 0)); // שומרים 3 פיקסלים בין האירועים לכיתוב התחתון
     const named = plan.filter((x) => x === '' || x === 'm' || x === 'br').length, rest = items.length - named;
     const box = el.querySelector('.chips');
     box.style.top = top + 'px';
     box.innerHTML = plan.map((p, k) => (p === '' || p === 'm' || p === 'br' ? `<i class="chip ${p}${items[k].done ? ' done' : ''}${k === named - 1 && rest && !plan.includes('more') ? ' stack' : ''}" style="background:${items[k].c}${items[k].fs ? `;font-size:${items[k].fs}px;letter-spacing:-.2px` : ''}${k === named - 1 && rest ? `;--c2:${items[named].c}` : ''}">${p === 'br' ? '' : esc(items[k].t)}</i>` : p === 'more' ? `<i class="more m">+${rest}</i>` : '')).join('');
-    if (plan.includes('dots') && rh - top - foot >= 4) el.insertAdjacentHTML('beforeend', `<b class="dots${rh - top - foot < 8 ? ' sm' : ''}" aria-label="${items.length} אירועים">${items.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
+    if (plan.includes('dots') && rh - top - foot >= 4) el.insertAdjacentHTML('beforeend', `<b class="dots${rh - top - foot < 8 ? ' sm' : ''}"${hl.length || fastDay ? ` style="bottom:${foot + 1}px"` : ''} aria-label="${items.length} אירועים">${items.slice(0, 4).map((x) => `<i style="background:${x.c}"></i>`).join('')}</b>`);
   });
 }
 const fillAll = (root, cap) => root.querySelectorAll('.wk').forEach((row) => fillRow(row, cap));
@@ -829,23 +829,23 @@ function monthPane(n) {
   };
   // הלוח זז רציף עם האצבע. התוכן מצויר לפי המדרגה שכבר "נכנסה" (תמיד מתאים, אף פעם לא גולש),
   // ולכן מצויר מחדש רק במעבר בין מדרגות. בעזיבה הלוח ננעל על מדרגה.
-  let frame = 0, speed = 0, lastY = 0, lastT = 0, pid = null, done = 0;
-  const content = (n) => { if (n === lv) return; lv = n; const real = mv.rh; mv.rh = levels()[n]; fillAll($('g')); mv.rh = real; };
-  const fits = (rh) => levels().reduce((best, v, i) => (rh >= v - 1 ? i : best), 0);
+  let frame = 0, speed = 0, lastY = 0, lastT = 0, pid = null, done = 0, LV = levels(); // המדרגות מחושבות פעם אחת בתחילת הגרירה: בלי קריאות פריסה בכל פריים
+  const content = (n) => { if (n === lv) return; lv = n; const real = mv.rh; mv.rh = LV[n]; fillAll($('g')); mv.rh = real; };
+  const fits = (rh) => LV.reduce((best, v, i) => (rh >= v - 1 ? i : best), 0);
   const move = () => {
     frame = 0; if (y0 == null) return;
-    const L = levels(), raw = Math.round(Math.max(L[0], Math.min(L[3], rh0 + ((y - y0) / mv.weeks.length) * 1.6)));
+    const L = LV, raw = Math.round(Math.max(L[0], Math.min(L[4], rh0 + ((y - y0) / mv.weeks.length) * 1.6))); // כל 5 המדרגות, בגרירה רציפה
     if (raw === mv.rh) return;
     const n = fits(raw);
     if (n < lv) content(n); // מתכווצים: קודם מקטינים את התוכן
     setRh(raw, mv.weeks.length);
     if (n > lv) content(n);
   };
-  const settle = (n) => { setRh(levels()[n], mv.weeks.length); lv = -1; content(n); };
+  const settle = (n) => { setRh(LV[n], mv.weeks.length); lv = -1; content(n); };
   document.addEventListener('pointerdown', (e) => {
     if (!can() || !e.isPrimary || !inZone(e)) return;
     clearTimeout(done); $('g').getAnimations().forEach((x) => x.finish()); // תנועה חדשה מיד אחרי קודמת: מסיימים את הקודמת
-    pid = e.pointerId; y0 = y = lastY = e.clientY; lastT = e.timeStamp; speed = 0; moved = false; rh0 = mv.rh; lv = lv0 = curLevel(); document.querySelector('.tip.float')?.remove();
+    LV = levels(); pid = e.pointerId; y0 = y = lastY = e.clientY; lastT = e.timeStamp; speed = 0; moved = false; rh0 = mv.rh; lv = lv0 = curLevel(); document.querySelector('.tip.float')?.remove();
     h.classList.add('on'); $('g').classList.remove('snap'); $('g').classList.add('sizing');
   });
   document.addEventListener('pointermove', (e) => {
@@ -859,7 +859,7 @@ function monthPane(n) {
     if (frame) { cancelAnimationFrame(frame); move(); }
     const dy = y - y0; y0 = null; h.classList.remove('on');
     if (!moved) { $('g').classList.remove('sizing'); return; }
-    const L = levels(), flick = e.timeStamp - lastT < 90 && Math.abs(speed) > 0.35 ? Math.sign(speed) : 0; // תנועה מהירה ממשיכה למדרגה הבאה
+    const L = LV, flick = e.timeStamp - lastT < 90 && Math.abs(speed) > 0.35 ? Math.sign(speed) : 0; // תנועה מהירה ממשיכה למדרגה הבאה
     let n = L.reduce((best, v, i) => (Math.abs(v - mv.rh) < Math.abs(L[best] - mv.rh) ? i : best), 0);
     if (flick > 0 && L[n] < mv.rh + 1) n = Math.min(4, n + 1);
     if (flick < 0 && L[n] > mv.rh - 1) n = Math.max(0, n - 1);
@@ -947,7 +947,7 @@ async function openEditor(opt) {
   const repOpts = REPEATS.some((x) => x[0] === ev.rrule) ? REPEATS : [...REPEATS, [ev.rrule, 'חזרה מותאמת (נשמרת כמו שהיא)']];
 
   sheet().innerHTML = `
-  <div class="sh-top"><button class="btn-x" id="shX">ביטול</button><h2>${opt.id ? 'עריכת אירוע' : 'אירוע חדש'}</h2><button class="btn-ok" id="shOk">שמירה</button></div>
+  <div class="sh-top"><button class="btn-x" id="shX">ביטול</button><h2>${opt.tpl !== undefined ? (opt.tpl ? 'עריכת שם קבוע' : 'שם קבוע חדש') : opt.id ? 'עריכת אירוע' : 'אירוע חדש'}</h2><button class="btn-ok" id="shOk">שמירה</button></div>
   <div class="sh-body">
     <div class="row big"><input id="fTitle" placeholder="כותרת" value="${esc(ev.title)}" autocomplete="off" autocapitalize="off"></div>
     <div class="sug" id="sug" hidden></div>
@@ -1004,6 +1004,10 @@ async function openEditor(opt) {
   let setColor = (c) => { color = c; [...q('fCol').children].forEach((i) => i.classList.toggle('on', i.dataset.c === c)); };
   q('fCol').onclick = (e) => { if (e.target.dataset.c) setColor(e.target.dataset.c); };
   q('shX').onclick = closeSheet;
+  if (opt.tpl !== undefined) { // עורך שם קבוע: אותו טופס כמו אירוע חדש, בלי תאריכים ובלי שליחה
+    q('fSd').style.display = q('fEd').style.display = 'none'; if (q('shShare')) q('shShare').hidden = true;
+    $('attAdd').hidden = true; q('shX').textContent = 'חזרה'; q('shX').onclick = () => { subBack = null; openNames(); }; subBack = openNames;
+  }
   // קיצור למשבצת: הענן מראה בדיוק איך זה ייראה בלוח, והאותיות נעצרות כשהמשבצת מלאה
   const prev = () => {
     const sv = q('fShort').value, room = chipRoom(), t = sv.trim() || q('fTitle').value.trim() || 'כותרת';
@@ -1022,11 +1026,11 @@ async function openEditor(opt) {
     q('fTitle').value = name; q('fShort').value = t.short || ''; setColor(t.color || color);
     q('fAl').value = t.alert ?? q('fAl').value;
     if ([...q('fRep').options].some((o) => o.value === t.rrule)) q('fRep').value = t.rrule || '';
-    q('fLoc').value = t.location || q('fLoc').value; q('fAll').checked = !!t.allDay; syncAll();
+    q('fLoc').value = t.location || q('fLoc').value; if (t.notes) q('fNote').value = t.notes; q('fAll').checked = !!t.allDay; syncAll();
         if (!t.allDay && t.start) { q('fSt').value = t.start; const s = new Date(`${q('fSd').value}T${t.start}`); const e2 = new Date(s.getTime() + (t.durMin || 60) * 60000); q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); }
     lastStart = at('fSd', 'fSt'); q('sug').hidden = true;
   };
-  if (!opt.id) {
+  if (!opt.id && opt.tpl === undefined) {
     q('fTitle').addEventListener('input', () => {
       const v = q('fTitle').value.trim().toLowerCase(), box = q('sug');
       if (!v) { box.hidden = true; return; }
@@ -1051,6 +1055,14 @@ async function openEditor(opt) {
     window.open('https://wa.me/?text=' + encodeURIComponent(shareText(q('fTitle').value.trim() || 'אירוע', all ? utc(y, m, d) : new Date(y, m - 1, d, h, mi).getTime(), all, q('fLoc').value.trim())), '_blank');
   };
   q('shOk').onclick = async () => {
+    if (opt.tpl !== undefined) { // שמירת שם קבוע, לא אירוע ביומן
+      const name = q('fTitle').value.trim(), all = q('fAll').checked; if (!name) { toast('כתוב שם'); return; }
+      const [sh, smi] = (q('fSt').value || '09:00').split(':').map(Number), [eh, emi] = (q('fEt').value || '10:00').split(':').map(Number);
+      const dur = ((eh * 60 + emi - sh * 60 - smi) % 1440 + 1440) % 1440 || 60;
+      const T = tpls(), old = T[opt.tpl] || {}; if (opt.tpl && opt.tpl !== name) delete T[opt.tpl];
+      T[name] = { ...(T[name] || old), ok: true, color, alert: q('fAl').value, rrule: q('fRep').value, location: q('fLoc').value.trim(), notes: q('fNote').value, allDay: all, start: all ? '' : q('fSt').value, durMin: all ? 0 : dur, short: q('fShort').value.trim() || undefined, cal: old.cal ?? ls('lastCal', null) };
+      lsSet('tpl', T); subBack = null; toast('נשמר'); openNames(); return;
+    }
     const title = q('fTitle').value.trim(), all = q('fAll').checked;
     const [sy, sm, sdy] = q('fSd').value.split('-').map(Number), [ey, em, edy] = q('fEd').value.split('-').map(Number);
     let start, end;
@@ -1068,7 +1080,7 @@ async function openEditor(opt) {
     if (evId && al !== alert0) { const own = ls('nOwn', {}); own[evId] = al === '' ? [] : [Number(al)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
     const sh = shortV || (touched ? '' : (tpls()[title] || {}).short || '');
     if (title && (tpls()[title] || sh)) { const t = tpls(); t[title] = { ...t[title], short: sh || undefined }; lsSet('tpl', t); }
-    const keep = { color, alert: al, rrule: payload.rrule, location: payload.location, allDay: all, start: all ? '' : stV, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId };
+    const keep = { color, alert: al, rrule: payload.rrule, location: payload.location, notes: payload.notes, allDay: all, start: all ? '' : stV, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId };
     if (evId && picsTouched) await attSet(evId, pics);
     lsSet('lastCal', payload.calendarId);
     closeSheet(); toast('נשמר'); await render();
@@ -1206,14 +1218,24 @@ function openAlerts() {
 async function checkNative() {
   if (!cal.NATIVE) return;
   try {
-    const m = await (await fetch(SITE + 'ota.json?' + Date.now(), { cache: 'no-store' })).json();
+    const base = localStorage.getItem('otaBeta') && !window.__WEBAPP ? SITE + 'beta/' : SITE; // בערוץ הבדיקה: גרסת ההתקנה נלקחת מערוץ הבדיקה
+    const m = await (await fetch(base + 'ota.json?' + Date.now(), { cache: 'no-store' })).json();
     const info = await cal.appInfo();
     if (info.installer === 'com.android.vending') return; // מ-Google Play העדכונים מגיעים מהחנות
     const have = +(String(info.versionName).split('.')[1] || 0);
     if (!m.native || !have || have >= m.native) return;
     const el = document.createElement('div'); el.className = 'upd';
     el.innerHTML = '<span>יש גרסה חדשה של לוח שנה</span><button data-go>לעדכן</button><button data-no>אחר כך</button>';
-    el.onclick = (e) => { if (e.target.hasAttribute('data-go')) window.open(SITE, '_blank'); if (e.target.tagName === 'BUTTON') el.remove(); };
+    el.onclick = async (e) => {
+      if (e.target.hasAttribute('data-no')) { el.remove(); return; }
+      if (!e.target.hasAttribute('data-go')) return;
+      el.querySelector('span').textContent = 'מוריד… בסיום לוחצים "התקנה"';
+      try { await cal.installUpdate(base + 'luach-shana.apk?v=' + m.native); el.remove(); }
+      catch (err) {
+        if (String(err && err.message).includes('permission')) { el.querySelector('span').textContent = 'אשר "התקנה ממקור זה", חזור לכאן ולחץ שוב "לעדכן"'; return; }
+        window.open(base, '_blank'); el.remove(); // גרסה ישנה בלי עדכון בלחיצה אחת: דרך דף ההורדה
+      }
+    };
     document.body.appendChild(el);
   } catch (e) { /* בלי אינטרנט */ }
 }
@@ -1322,12 +1344,20 @@ const NEWS = [
   [48, 'חנוכה: במשבצת כתוב "חנוכה", וברשימת היום כתוב איזה נר מדליקים הערב (נר ראשון, שני…)'],
   [48, 'תוקן סוף צום יום כיפור: בצאת החג (19:14 בירושלים ב-2026), לא 10 דקות מוקדם מדי'],
   [48, 'צומות קלים: כניסה ויציאה מותאמות לאתרי הלוח (ישיבה, 2net, Hebcal)'],
-  [50, 'יישומון החודש: שם החג או הצום בקטן וקו צבע בתחתית כל משבצת, כמו באפליקציה'],
+  [53, 'ימי שואה, זיכרון, עצמאות וירושלים נכתבים בשמם במשבצת'],
+  [53, 'שמות שנשמרו: עיפרון לעריכה, וטופס מלא כמו אירוע חדש (מיקום והערות)'],
+  [53, 'גרירת הלוח חלקה בכל 5 המדרגות'],
+  [56, 'עדכון בלחיצה אחת: כשיש גרסה חדשה לוחצים "לעדכן" ואז "התקנה"', 'a'],
+  [53, 'לוח שנה מופיע ב"פתיחה באמצעות" מתוך Gmail ואפליקציות אחרות', 'a'],
+  [51, 'תוקן: יישומון החודש לא נטען ("לא ניתן להוסיף widget")', 'a'],
+  [51, 'תיקוני תצוגה בכל גדלי הכתב והמסך: ר״ח ליד מספר, קו החגים, חפיפות בשורות צום'],
+  [50, 'יישומון החודש: שם החג או הצום בקטן וקו צבע בתחתית כל משבצת, כמו באפליקציה', 'a'],
 ];
 const verNum = (v) => Number(String(v || '').split('.')[1]) || 0;
 function whatsNew(prev = 0) {
-  if (!NEWS.some(([v]) => v > prev)) return;
-  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${NEWS.filter(([v]) => v > prev).map(([, t]) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
+  const list = NEWS.filter(([v, , only]) => v > prev && !(only === 'a' && window.__WEBAPP)); // חדשות של אנדרואיד לא מוצגות באייפון
+  if (!list.length) return;
+  const m = popup(`<div class="mq">האפליקציה עודכנה ✓ גרסה ${VERSION}</div><ul class="news">${list.map(([, t]) => `<li>${t}</li>`).join('')}</ul><button class="acc" data-n>הבנתי</button>`);
   m.querySelector('[data-n]').onclick = () => m.remove();
 }
 
@@ -1562,31 +1592,19 @@ function openCalendars() {
 }
 function openNames() {
   const T = tpls(), names = savedNames();
-  const list = names.map((n) => `<div class="row"><i style="width:6px;height:28px;border-radius:3px;background:${T[n].color || '#2f86b5'}"></i><label style="flex:1;color:var(--ink);font-size:15px">${esc(n)}<small style="display:block;color:var(--mut)">${esc([T[n].allDay ? 'יום שלם' : T[n].start || '', repText(T[n].rrule)].filter(Boolean).join(' · '))}</small></label><button data-del="${esc(n)}" style="font-size:20px;padding:6px 10px">✕</button></div>`).join('');
+  const list = names.map((n) => `<div class="row"><i style="width:6px;height:28px;border-radius:3px;background:${T[n].color || '#2f86b5'}"></i><label style="flex:1;color:var(--ink);font-size:15px">${esc(n)}<small style="display:block;color:var(--mut)">${esc([T[n].allDay ? 'יום שלם' : T[n].start || '', repText(T[n].rrule)].filter(Boolean).join(' · '))}</small></label><button data-edit="${esc(n)}" aria-label="עריכה" style="font-size:19px;padding:6px 10px">✎</button><button data-del="${esc(n)}" aria-label="מחיקה" style="font-size:20px;padding:6px 10px">✕</button></div>`).join('');
   const body = subSheet('שמות שנשמרו', `<div class="hint">כשרושמים אותו אירוע בפעם השנייה נשאלת שאלה אם לשמור. כאן מה שאישרת. אפשר למחוק או להוסיף.</div><button class="btn-ok" id="addName" style="width:100%;padding:12px;border-radius:12px;margin-top:10px;font-weight:700">+ הוספת שם קבוע</button>${list || '<div class="none">עוד אין שמות שמורים</div>'}`);
   body.onclick = (e) => {
     const d = e.target.closest('[data-del]'); if (d) { const t = tpls(); delete t[d.dataset.del]; lsSet('tpl', t); openNames(); return; }
-    if (e.target.closest('#addName')) openTplEditor();
+    const ed = e.target.closest('[data-edit]'); if (ed) { openTplForm(ed.dataset.edit); return; }
+    if (e.target.closest('#addName')) openTplForm('');
   };
 }
-function openTplEditor() {
-  subSheet('שם קבוע חדש', `
-    <div class="row big"><input id="tName" placeholder="שם האירוע"></div>
-    <div class="row stack"><label>צבע</label><div class="colors" id="tCol">${PALETTE.map((c, i) => `<i data-c="${c}" class="${i === 5 ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div></div>
-    <div class="row"><div class="sw"><span>יום שלם</span><input type="checkbox" id="tAll"></div></div>
-    <div class="row"><label>שעה</label><input type="time" id="tStart" value="09:00"></div>
-    <div class="row"><label>משך</label><select id="tDur"><option value="30">חצי שעה</option><option value="60" selected>שעה</option><option value="90">שעה וחצי</option><option value="120">שעתיים</option></select></div>
-    <div class="row"><label>חזרה</label><select id="tRep">${REPEATS.map(([v, t]) => `<option value="${esc(v)}">${t}</option>`).join('')}</select></div>
-    <div class="row"><label>התראה</label><select id="tAl">${ALERTS.map(([v, t]) => `<option value="${v}" ${v === '60' ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <button class="btn-ok" id="tSave" style="width:100%;padding:13px;border-radius:12px;margin-top:12px;font-weight:700">שמירה</button>`, openNames);
-  let color = PALETTE[5];
-  $('tCol').onclick = (e) => { if (!e.target.dataset.c) return; color = e.target.dataset.c; [...$('tCol').children].forEach((i) => i.classList.toggle('on', i === e.target)); };
-  $('tSave').onclick = () => {
-    const name = $('tName').value.trim(); if (!name) { toast('כתוב שם'); return; }
-    const t = tpls(), all = $('tAll').checked;
-    t[name] = { ok: true, color, alert: $('tAl').value, rrule: $('tRep').value, location: '', allDay: all, start: all ? '' : $('tStart').value, durMin: all ? 0 : +$('tDur').value, cal: ls('lastCal', null) };
-    lsSet('tpl', t); toast('נשמר'); openNames();
-  };
+function openTplForm(name) { // אותו טופס מלא כמו אירוע חדש: שעות, חזרה, התראה, מיקום והערות
+  const t = name ? tpls()[name] || {} : {}, now = new Date(), all = !!t.allDay, [h, mi] = (t.start || '09:00').split(':').map(Number);
+  const begin = all ? utc(now.getFullYear(), now.getMonth() + 1, now.getDate()) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi).getTime();
+  const end = all ? begin + 864e5 : begin + (t.durMin || 60) * 60000;
+  openEditor({ tpl: name, pre: { title: name, color: t.color || PALETTE[5], alerts: t.alert === '' ? [] : [Number(t.alert ?? 60)], rrule: t.rrule || '', location: t.location || '', notes: t.notes || '', allDay: all, begin, end, calendarId: ls('lastCal', null) } });
 }
 async function doBackup() {
   const data = JSON.stringify({ v: 1, prefs: st.prefs, tpl: tpls(), calVis: st.calVis, mainAcct: st.mainAcct, done: ls('done', []), travel: ls('travel', {}) });
@@ -1750,6 +1768,14 @@ async function fromWidget(action) {
 }
 // "הוספה ליומן" מאתר או מאפליקציה אחרת: עורך אירוע חדש, ממולא מראש
 async function fromIncoming(data) {
+  if (data && (data.eventId || data.goto)) { // אפליקציה אחרת ביקשה לפתוח אירוע או יום
+    let ev = null; if (data.eventId) { try { ev = await cal.getEvent(data.eventId); } catch (e) { toast('לא מצאתי את האירוע ביומן'); } }
+    const ms = +data.goto || +data.begin || (ev && ev.begin) || 0; if (!ms) return;
+    closeSheet(); const x = new Date(ms), day = { y: x.getFullYear(), m: x.getMonth() + 1, d: x.getDate() };
+    st.sel = day; st.y = day.y; st.m = day.m; st.view = 'month'; await render();
+    if (ev) openEditor({ id: data.eventId });
+    return;
+  }
   const pre = incomingEvent(data);
   if (!pre) { toast('לא הצלחתי לקרוא את האירוע שנשלח'); return; }
   closeSheet();

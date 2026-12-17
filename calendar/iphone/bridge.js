@@ -131,6 +131,7 @@ export async function remove(id) {
 export async function createCalendar(name, color) {
   return plugin.createCalendar({ name, color: parseInt(color.slice(1), 16) | 0xff000000 });
 }
+export async function installUpdate(url) { return plugin.installUpdate({ url }); }
 export async function appInfo() {
   if (NATIVE) { try { return await plugin.appInfo(); } catch (e) { return { versionName: '?' }; } }
   return { versionName: 'דפדפן' };
