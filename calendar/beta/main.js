@@ -369,8 +369,14 @@ function availGridHeight() {
   const app = $('app'), h = (id) => ($(id).style.display === 'none' ? 0 : $(id).offsetHeight);
   return app.clientHeight - document.querySelector('header').offsetHeight - h('sub') - h('dow') - h('hdl') - document.querySelector('footer').offsetHeight;
 }
-function setRh(rh, rows) {
+function setRh(rh, rows, fast) {
   const g = $('g'); mv.rh = rh; mv.stride = rh + 4;
+  if (fast) { // באמצע גרירה: רק גובה השורות והלוח. בלי משתנה שיורש לכל התאים, ובלי קריאות פריסה
+    g.querySelectorAll('.wk').forEach((r) => { r.style.height = rh + 'px'; });
+    if (st.prefs.scroll !== 'cont') g.style.height = (6 + rows * (rh + 4)) + 'px';
+    return;
+  }
+  g.querySelectorAll('.wk[style]').forEach((r) => { r.style.height = ''; });
   g.style.setProperty('--rh', rh + 'px');
   g.style.setProperty('--hd', HEADPX() + 'px');
   requestAnimationFrame(() => { const d = $('d'), t = d.querySelector(':scope > .dt'), l = d.querySelector('.list'); if (t) t.style.visibility = d.clientHeight < 30 ? 'hidden' : ''; if (l) l.style.visibility = d.clientHeight < 62 ? 'hidden' : ''; }); // לוח מורחב עד הסוף: לא מציגים רשימה חתוכה
@@ -830,7 +836,8 @@ function monthPane(n) {
   // הלוח זז רציף עם האצבע. התוכן מצויר לפי המדרגה שכבר "נכנסה" (תמיד מתאים, אף פעם לא גולש),
   // ולכן מצויר מחדש רק במעבר בין מדרגות. בעזיבה הלוח ננעל על מדרגה.
   let frame = 0, speed = 0, lastY = 0, lastT = 0, pid = null, done = 0, LV = levels(); // המדרגות מחושבות פעם אחת בתחילת הגרירה: בלי קריאות פריסה בכל פריים
-  const content = (n) => { if (n === lv) return; lv = n; const real = mv.rh; mv.rh = LV[n]; fillAll($('g')); mv.rh = real; };
+  let built = -1; // המדרגה שהתוכן שלה כבר צויר בגרירה הזאת: בעזיבה לא מציירים אותה פעם שנייה
+  const content = (n) => { if (n === lv) return; lv = n; built = n; const real = mv.rh; mv.rh = LV[n]; fillAll($('g')); mv.rh = real; };
   const fits = (rh) => LV.reduce((best, v, i) => (rh >= v - 1 ? i : best), 0);
   const move = () => {
     frame = 0; if (y0 == null) return;
@@ -838,14 +845,14 @@ function monthPane(n) {
     if (raw === mv.rh) return;
     const n = fits(raw);
     if (n < lv) content(n); // מתכווצים: קודם מקטינים את התוכן
-    setRh(raw, mv.weeks.length);
+    setRh(raw, mv.weeks.length, true);
     if (n > lv) content(n);
   };
-  const settle = (n) => { setRh(LV[n], mv.weeks.length); lv = -1; content(n); };
+  const settle = (n) => { setRh(LV[n], mv.weeks.length); if (built === n && lv === n) return; lv = -1; content(n); };
   document.addEventListener('pointerdown', (e) => {
     if (!can() || !e.isPrimary || !inZone(e)) return;
     clearTimeout(done); $('g').getAnimations().forEach((x) => x.finish()); // תנועה חדשה מיד אחרי קודמת: מסיימים את הקודמת
-    LV = levels(); pid = e.pointerId; y0 = y = lastY = e.clientY; lastT = e.timeStamp; speed = 0; moved = false; rh0 = mv.rh; lv = lv0 = curLevel(); document.querySelector('.tip.float')?.remove();
+    LV = levels(); pid = e.pointerId; y0 = y = lastY = e.clientY; lastT = e.timeStamp; speed = 0; moved = false; rh0 = mv.rh; built = -1; lv = lv0 = curLevel(); document.querySelector('.tip.float')?.remove();
     h.classList.add('on'); $('g').classList.remove('snap'); $('g').classList.add('sizing');
   });
   document.addEventListener('pointermove', (e) => {
@@ -865,7 +872,7 @@ function monthPane(n) {
     if (flick < 0 && L[n] > mv.rh - 1) n = Math.max(0, n - 1);
     if (n === lv0 && Math.abs(dy) > 25) n = Math.max(0, Math.min(4, lv0 + Math.sign(dy))); // גם משיכה קצרה מזיזה מדרגה
     $('g').classList.add('snap'); settle(n);
-    st.prefs.lvl = n; delete st.prefs.slots2; savePrefs();
+    st.prefs.lvl = n; delete st.prefs.slots2; setTimeout(savePrefs, 300); // לא באותו פריים של העזיבה
     done = setTimeout(() => $('g').classList.remove('sizing', 'snap'), 200);
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
@@ -1811,6 +1818,6 @@ let lastCheck = Date.now();
 setInterval(() => { if (!document.hidden) checkUpdate(false); }, 30 * 60000); // גם כשהאפליקציה נשארת פתוחה
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkUpdate(false); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; const n = new Date(); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); render(); });
-window.__app = { levels, st, setView, zoom, fromIncoming, step, render };
+window.__app = { levels, st, setView, zoom, fromIncoming, step, render, fillAll, mv };
 // אחרי שהגופן נטען מציירים שוב, כדי שהמדידה של הטקסט תהיה זהה בכל ציור
 if (document.fonts) document.fonts.ready.then(() => twCache.clear()).then(() => { if (st.view === 'month') render(false); });
