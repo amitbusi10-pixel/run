@@ -499,3 +499,5 @@ div.ev .tt{font-size:calc(14px*var(--fs))}div.ev .tm{font-size:calc(11px*var(--f
 /* כתב גדול: ר״ח ליד מספר דו-ספרתי לא יוצא מהמשבצת */
 .c .top{gap:1px}.c .top .rcm{font-size:calc(8px*var(--fs));padding:0 1px;margin-inline-start:0}
 .c .top:has(.rcm) .n{font-size:calc(15.5px*var(--fs))}
+@media (max-width:345px){.c .top{gap:0}.c .top:has(.rcm) .n{font-size:calc(13px*var(--fs));min-width:0}.c .top .rcm{font-size:calc(6.5px*var(--fs));padding:0}}
+@media (max-width:345px){.zl,.c.sel .zl,.zl.s-line,.c.sel .zl.s-line{font-size:calc(8.2px*var(--fs));letter-spacing:-.5px;margin-inline:0}.zl b{font-size:.8em}}

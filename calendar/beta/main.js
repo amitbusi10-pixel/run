@@ -65,7 +65,7 @@ const fastFoot = (marks) => {
   if (!fs && !fe) return '';
   // כותרת קטנה שאומרת מה השעה: "צום" (מתחיל ונגמר באותו יום), "תחילת צום" (ערב) או "סוף צום" (בסוף הצום)
   const t = fs && fe ? '\u2066' + fs.t + '–' + fe.t + '\u2069' : (fe || fs).t, lbl = fs && fe ? 'צום' : fe ? 'סוף צום' : 'תחילת צום';
-  return `<i class="zl z-fast lbl">${lbl}</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
+  return `<i class="zl z-fast lbl" style="font-size:${fitPx(lbl, 8.5 * st.prefs.fs, cellW() - 2)}px;letter-spacing:-.3px">${lbl}</i><i class="zl z-fast" style="font-size:${fitPx(t, 9.5 * st.prefs.fs, cellW() - 4)}px">${t}</i>`;
 };
 // אין מקום לשתי שורות: שורה אחת קטנה, "צום מ־18:38" או "צום עד 19:04"
 const fastOne = (marks) => {
