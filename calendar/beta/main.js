@@ -1,5 +1,5 @@
 import { PLACES } from './places.js';
-import { incomingEvent } from './ics.js';
+import { incomingEvent, eventFromImage, readImage } from './ics.js';
 import { holidaysOf, hebDate, gematria, HE_MONTH, TYPE_COLOR } from './holidays.js';
 import * as cal from './bridge.js';
 import { CITIES, dayMarks } from './zmanim.js';
@@ -183,6 +183,55 @@ function indexEvents() {
   }
   for (const l of byDay.values()) l.sort((a, b) => (b.allDay - a.allDay) || a.begin - b.begin);
 }
+// ---------- קריאה ומחיקה: מקום אחד לכל האפליקציה ----------
+// סנכרון עם גוגל יכול להחזיר אירוע שנמחק (למשל כשנמחק ממש אחרי שנוצר). זוכרים מה נמחק ליממה.
+// חזר בתוך שעה: מוחקים שוב לבד, פעם אחת. חזר שוב או מאוחר יותר: שואלים, כי אולי שוחזר בכוונה במחשב.
+const GONE_MS = 24 * 36e5, GONE_AUTO_MS = 36e5;
+const goneList = () => ls('gone', []).filter((g) => Date.now() - g.at < GONE_MS);
+const goneHit = (g, e) => g.cal === e.calendarId && g.title === (e.title || '') && g.allDay === !!e.allDay && g.rrule === (e.rrule || '')
+  && (g.rrule ? g.id === e.id : g.begin === e.begin && g.end === e.end && (g.id === e.id || g.loc === (e.location || '')));
+const goneAuto = (g) => !g.tries && Date.now() - g.at < GONE_AUTO_MS;
+let goneBusy = false;
+async function readEvents(s, e) {
+  const list = await cal.events(s, e), gone = goneList();
+  if (!gone.length) return list;
+  const back = list.filter((x) => gone.some((g) => goneHit(g, x)));
+  if (!back.length) return list;
+  const auto = back.filter((x) => gone.some((g) => goneHit(g, x) && goneAuto(g)));
+  goneBack(auto, back.find((x) => !auto.includes(x)));
+  return list.filter((x) => !auto.includes(x));
+}
+async function goneBack(auto, other) {
+  if (goneBusy) return; goneBusy = true;
+  const upd = (x, f) => lsSet('gone', goneList().flatMap((g) => (goneHit(g, x) ? f(g) : [g])));
+  try {
+    const ids = new Set();
+    for (const x of auto) { if (ids.has(x.id)) continue; ids.add(x.id); try { await cal.remove(x.id); upd(x, (g) => [{ ...g, tries: g.tries + 1 }]); } catch (e) { /* ננסה שוב בקריאה הבאה */ } }
+    if (other && !document.hidden && sheet().hidden && !document.querySelector('.evmenu')) {
+      const again = await ask(`"${other.title || 'האירוע'}" שמחקת חזר מהסנכרון עם Google. למחוק שוב?`, 'למחוק שוב', true, 'להשאיר אותו');
+      if (again) { try { await cal.remove(other.id); st.events = st.events.filter((x) => x.id !== other.id); upd(other, (g) => [{ ...g, tries: g.tries + 1 }]); toast('נמחק'); } catch (e) { toast('המחיקה נכשלה'); } } else upd(other, () => []);
+      planNow(); render();
+    }
+  } finally { goneBusy = false; }
+}
+const calOf = (id) => st.cals.find((c) => c.id === id);
+const readOnly = (ev) => { const c = ev && calOf(ev.calendarId); return !!c && !c.writable; };
+// מחזיר true רק אחרי שנבדק שהאירוע באמת ירד מהיומן
+async function deleteEvent(id) {
+  let ev = null; try { ev = await cal.getEvent(id); } catch (e) { /* כבר לא קיים */ }
+  if (readOnly(ev)) { toast('היומן הזה לקריאה בלבד, אי אפשר למחוק ממנו'); return false; }
+  try {
+    await cal.remove(id);
+    if (ev && (await cal.events(ev.begin - 1000, Math.max(ev.end, ev.begin + 6e4) + 1000)).some((x) => x.id === id)) { await cal.remove(id); if ((await cal.events(ev.begin - 1000, Math.max(ev.end, ev.begin + 6e4) + 1000)).some((x) => x.id === id)) throw new Error('עדיין קיים'); }
+  } catch (e) { toast('המחיקה נכשלה'); return false; }
+  if (ev) lsSet('gone', [...goneList().filter((g) => g.id !== id), { id, cal: ev.calendarId, title: ev.title || '', begin: ev.begin, end: ev.end, allDay: !!ev.allDay, rrule: ev.rrule || '', loc: ev.location || '', at: Date.now(), tries: 0 }].slice(-40));
+  const own = ls('nOwn', {}); if (own[id]) { delete own[id]; lsSet('nOwn', own); }
+  st.events = st.events.filter((x) => x.id !== id); // יורד מהמסך מיד, לפני הקריאה מהיומן
+  attSet(id, []); toast('נמחק'); planNow(); await render();
+  return true;
+}
+// נשמר אירוע זהה למה שנמחק: זו כוונה, לא סנכרון. שוכחים את המחיקה
+const ungone = (p, id) => lsSet('gone', goneList().filter((g) => g.id !== id && !(g.title === p.title && g.begin === p.start)));
 // ---------- גיבוי: אירוע נסתר בשנת 2000 ביומן הראשי; גוגל מסנכרן אותו, ובמכשיר חדש האפליקציה קוראת אותו ----------
 const BK_TITLE = '⚙ גיבוי לוח שנה (לא למחוק)', BK_DAY = Date.UTC(2000, 0, 1);
 let bkTimer = 0;
@@ -416,8 +465,8 @@ async function loadRange() {
   }
   else if (st.view === 'year') { s = utc(st.y, 1, 1) - 864e5; e = utc(st.y + 1, 1, 1) + 864e5; }
   else { const w = weekStart(st.sel.y, st.sel.m, st.sel.d); s = utc(w.y, w.m, w.d) - 864e5; e = s + 9 * 864e5; }
-  let evs = [];
-  try { evs = st.granted ? await cal.events(s, e) : []; } catch (err) { toast('שגיאה בקריאת היומן'); }
+  let evs = st.events; // קריאה שנכשלה לא מוחקת מהמסך את מה שכבר מוצג
+  try { evs = st.granted ? await readEvents(s, e) : []; } catch (err) { toast('שגיאה בקריאת היומן'); }
   if (tok === mv.req) st.events = evs;
   return tok === mv.req;
 }
@@ -949,13 +998,16 @@ async function openEditor(opt) {
   let sd, ed, stm, etm;
   if (ev.allDay) { const a = new Date(ev.begin), b = new Date(Math.max(ev.begin, ev.end - 86400000)); sd = dstr(a.getUTCFullYear(), a.getUTCMonth() + 1, a.getUTCDate()); ed = dstr(b.getUTCFullYear(), b.getUTCMonth() + 1, b.getUTCDate()); stm = '09:00'; etm = '10:00'; if (ev._s) { sd = dstr(ev._s.y, ev._s.m, ev._s.d); ed = dstr(ev._f.y, ev._f.m, ev._f.d); } }
   else { const a = new Date(ev.begin), b = new Date(ev.end); sd = dstr(a.getFullYear(), a.getMonth() + 1, a.getDate()); ed = dstr(b.getFullYear(), b.getMonth() + 1, b.getDate()); stm = timeStr(ev.begin); etm = timeStr(ev.end); }
-  const alert0 = ev.alerts && ev.alerts.length ? String(ev.alerts[0]) : '';
+  const own0 = opt.id && ls('nOwn', {})[opt.id], real = !LN || opt.tpl !== undefined ? ev.alerts : own0 || (opt.pre && opt.pre.alerts) || befores();
+  if (!opt.id && LN && opt.tpl === undefined) ev.alerts = real;
+  const alert0 = real && real.length ? String(real[0]) : '';
   const alertOpts = ALERTS.some((x) => x[0] === alert0) ? ALERTS : [...ALERTS, [alert0, alert0 + ' דקות לפני']];
   const repOpts = REPEATS.some((x) => x[0] === ev.rrule) ? REPEATS : [...REPEATS, [ev.rrule, 'חזרה מותאמת (נשמרת כמו שהיא)']];
 
   sheet().innerHTML = `
   <div class="sh-top"><button class="btn-x" id="shX">ביטול</button><h2>${opt.tpl !== undefined ? (opt.tpl ? 'עריכת שם קבוע' : 'שם קבוע חדש') : opt.id ? 'עריכת אירוע' : 'אירוע חדש'}</h2><button class="btn-ok" id="shOk">שמירה</button></div>
   <div class="sh-body">
+    ${!opt.id && opt.tpl === undefined ? `<div class="scan" id="scanBox"><div class="scanb"><button type="button" id="scanPick"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4 3.5 3 3-2.5 4.5 4"/></svg>מילוי מצילום מסך</button><button type="button" id="scanCam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-9.500a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.500"/></svg>צילום עכשיו</button></div><div class="scanm" id="scanMsg" role="status" hidden></div><input type="file" id="scanFile" accept="image/*" hidden><input type="file" id="scanShot" accept="image/*" capture="environment" hidden></div>` : ''}
     <div class="row big"><input id="fTitle" placeholder="כותרת" value="${esc(ev.title)}" autocomplete="off" autocapitalize="off"></div>
     <div class="sug" id="sug" hidden></div>
     <div class="row shortrow"><label>קיצור למשבצת</label><input id="fShort" value="${esc(ev.title ? (tpls()[ev.title] || {}).short || '' : '')}" placeholder="מה יופיע בלוח" autocomplete="off"><span class="cloud"><i class="mini"><b class="mn">${(opt.range ? opt.range.s : st.sel).d}</b><i class="chip" id="fPrev"></i></i><small id="fCnt"></small></span></div>
@@ -994,6 +1046,30 @@ async function openEditor(opt) {
     for (const f of [...e.target.files].slice(0, 8)) { try { pics.push(await shrink(f)); picsTouched = true; } catch (err) { toast('לא הצלחתי לפתוח את התמונה'); } }
     e.target.value = ''; drawPics();
   };
+  // מילוי מתמונה: קוראים את הטקסט בטלפון, ממלאים את השדות, והשמירה תמיד בידיים שלך
+  if ($('scanBox')) {
+    const say = (t, kind = '') => { const m = $('scanMsg'); if (m) { m.hidden = !t; m.className = 'scanm ' + kind; m.innerHTML = t; } };
+    $('scanPick').onclick = () => $('scanFile').click(); $('scanCam').onclick = () => $('scanShot').click();
+    const go = async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      const box = $('scanBox'), alive = () => $('scanBox') === box, lock = (v) => box.querySelectorAll('button').forEach((b) => (b.disabled = v));
+      lock(true); say('<span>קורא את הצילום…</span><i style="--p:3%"></i>', 'busy');
+      let r = null;
+      try {
+        const lines = await readImage(f, ocrBase(), (p) => { const i = alive() && $('scanMsg').querySelector('i'); if (i) i.style.setProperty('--p', Math.max(3, p) + '%'); });
+        r = eventFromImage(lines);
+      } catch (err) { console.warn('קריאת תמונה', err); if (alive()) { lock(false); say(navigator.onLine === false ? 'אין אינטרנט. בפעם הראשונה צריך חיבור כדי להוריד את קורא הטקסט.' : 'לא הצלחתי לקרוא את התמונה. נסה שוב או מלא ידנית.', 'bad'); } return; }
+      if (!alive()) return;
+      lock(false);
+      try { pics.push(await shrink(f)); picsTouched = true; drawPics(); } catch (err) { /* בלי צירוף */ }
+      if (!alive()) return;
+      if (!r || !r.found.length) { say('לא מצאתי פרטים בתמונה. היא צורפה לאירוע, ואפשר למלא ידנית.', 'bad'); return; }
+      fillScan(r);
+      const miss = ['שם', 'תאריך', 'שעה'].filter((x) => !r.found.includes(x));
+      say(`<b>מילאתי: ${r.found.join(', ')}</b><span>${miss.length ? 'לא מצאתי: ' + miss.join(', ') + '. ' : ''}לבדוק את הפרטים ואז לשמור.</span>`, 'ok');
+    };
+    $('scanFile').onchange = go; $('scanShot').onchange = go;
+  }
   $('attBox').onclick = (e) => {
     const rm = e.target.closest('[data-rm]'); if (rm) { pics.splice(+rm.dataset.rm, 1); picsTouched = true; drawPics(); return; }
     const v = e.target.closest('[data-view]'); if (v) viewPic(pics[+v.dataset.view]);
@@ -1037,6 +1113,19 @@ async function openEditor(opt) {
         if (!t.allDay && t.start) { q('fSt').value = t.start; const s = new Date(`${q('fSd').value}T${t.start}`); const e2 = new Date(s.getTime() + (t.durMin || 60) * 60000); q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); }
     lastStart = at('fSd', 'fSt'); q('sug').hidden = true;
   };
+  const fillScan = (r) => {
+    const put = (id, v) => { q(id).value = v; const row = q(id).closest('.row'); row.classList.remove('filled'); void row.offsetWidth; row.classList.add('filled'); };
+    // מה שכתבת בעצמך נשאר; צילום נוסף מחליף רק את מה שהצילום הקודם מילא
+    for (const [id, v] of [['fTitle', r.title], ['fLoc', r.location], ['fNote', r.notes]]) if (v && (!q(id).value.trim() || q(id).value === fillScan[id])) { put(id, v); fillScan[id] = v; }
+    const a = new Date(r.begin), b = new Date(r.end), day = (x, u) => (u ? dstr(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate()) : dstr(x.getFullYear(), x.getMonth() + 1, x.getDate()));
+    if (r.dated) { put('fSd', day(a, r.allDay)); put('fEd', r.allDay ? day(a, true) : day(b)); }
+    if (r.timed) {
+      put('fSt', timeStr(r.begin)); put('fEt', timeStr(r.end)); q('fAll').checked = false;
+      if (!r.dated) { const x = new Date(q('fSd').value + 'T00:00'); if (b.getDate() !== a.getDate()) x.setDate(x.getDate() + 1); put('fEd', day(x)); } // יש שעה בלי תאריך: היום שבחרת בלוח
+    } else if (r.dated) q('fAll').checked = true;
+    syncAll(); lastStart = at('fSd', 'fSt'); q('sug').hidden = true; prev(); drawJoin();
+    const mn = $('sheet').querySelector('.mini .mn'); if (mn) mn.textContent = +q('fSd').value.slice(8);
+  };
   if (!opt.id && opt.tpl === undefined) {
     q('fTitle').addEventListener('input', () => {
       const v = q('fTitle').value.trim().toLowerCase(), box = q('sug');
@@ -1061,6 +1150,7 @@ async function openEditor(opt) {
     const [y, m, d] = q('fSd').value.split('-').map(Number), all = q('fAll').checked, [h, mi] = (q('fSt').value || '0:0').split(':').map(Number);
     window.open('https://wa.me/?text=' + encodeURIComponent(shareText(q('fTitle').value.trim() || 'אירוע', all ? utc(y, m, d) : new Date(y, m - 1, d, h, mi).getTime(), all, q('fLoc').value.trim())), '_blank');
   };
+  let madeId = null;
   q('shOk').onclick = async () => {
     if (opt.tpl !== undefined) { // שמירת שם קבוע, לא אירוע ביומן
       const name = q('fTitle').value.trim(), all = q('fAll').checked; if (!name) { toast('כתוב שם'); return; }
@@ -1077,27 +1167,32 @@ async function openEditor(opt) {
     else { const [sh, smi] = q('fSt').value.split(':').map(Number), [eh, emi] = q('fEt').value.split(':').map(Number); start = new Date(sy, sm - 1, sdy, sh, smi).getTime(); end = new Date(ey, em - 1, edy, eh, emi).getTime(); }
     if (!(end > start)) { if (all) end = start + 86400000; else { toast('שעת הסיום חייבת להיות אחרי ההתחלה'); return; } }
     if (!q('fCal').value) { toast('אין יומן לכתיבה. בדוק שחשבון גוגל מסונכרן בטלפון'); return; }
-    const alerts = q('fAl').value === alert0 && opt.id ? (ev.alerts || []) : q('fAl').value === '' ? [] : [Number(q('fAl').value)];
+    const alerts = q('fAl').value === alert0 ? (ev.alerts || []) : q('fAl').value === '' ? [] : [Number(q('fAl').value)];
     const payload = { id: opt.id, calendarId: Number(q('fCal').value), title: title || '(ללא כותרת)', start, end, allDay: all, location: q('fLoc').value.trim(), notes: q('fNote').value, rrule: q('fRep').value, color: opt.id && !ev.ownColor && color === ev.color ? undefined : color, alerts };
     const al = q('fAl').value, shortV = q('fShort').value.trim(), touched = q('fShort').dataset.touched, stV = q('fSt').value;
-    let saved;
+    let saved; if (madeId) payload.id = madeId; // נוצר בניסיון קודם שלא אומת: מעדכנים אותו, לא יוצרים כפול
+    if (opt.id && readOnly(ev)) { toast('היומן הזה לקריאה בלבד, השינוי לא יישמר'); return; }
     q('shOk').disabled = true; // לחיצה כפולה לא יוצרת שני אירועים
     try { saved = await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); if (q('shOk')) q('shOk').disabled = false; return; }
     const evId = opt.id || (saved && saved.id);
+    if (!opt.id) madeId = evId;
+    try { // בדיקה מול היומן עצמו: השעה והשם שנשמרו הם אלה שביקשת
+      const chk = await cal.getEvent(evId);
+      if (chk.begin !== start || (chk.title || '') !== payload.title) throw new Error('לא תואם');
+    } catch (e) { toast('היומן לא קיבל את השינוי. נסה שוב'); if (q('shOk')) q('shOk').disabled = false; return; }
+    ungone(payload, evId);
     if (evId && al !== alert0) { const own = ls('nOwn', {}); own[evId] = al === '' ? [] : [Number(al)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
     const sh = shortV || (touched ? '' : (tpls()[title] || {}).short || '');
     if (title && (tpls()[title] || sh)) { const t = tpls(); t[title] = { ...t[title], short: sh || undefined }; lsSet('tpl', t); }
     const keep = { color, alert: al, rrule: payload.rrule, location: payload.location, notes: payload.notes, allDay: all, start: all ? '' : stV, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId };
     if (evId && picsTouched) await attSet(evId, pics);
     lsSet('lastCal', payload.calendarId);
-    closeSheet(); toast('נשמר'); await render();
+    closeSheet(); toast('נשמר'); planNow(); await render();
     if (title && !opt.id) await offerSave(title, keep, evId);
   };
   if (opt.id) q('shDel').onclick = async () => {
     if (!(await ask(ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true))) return;
-    try { await cal.remove(opt.id); } catch (e) { toast('המחיקה נכשלה'); return; }
-    attSet(opt.id, []);
-    closeSheet(); toast('נמחק'); await render();
+    if (await deleteEvent(opt.id)) closeSheet();
   };
 }
 
@@ -1116,17 +1211,18 @@ async function ensureChannel() {
   if (s !== 'default' && s !== 'silent') c.sound = s + '.wav';
   await LN.createChannel(c);
 }
-const toLN = (n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, channelId: chanId(), smallIcon: 'ic_stat_luach', iconColor: '#E0852E', actionTypeId: n.loc ? 'leave' : 'luach', extra: { snooze: !!n.snooze, loc: n.loc || '' } });
+const toLN = (n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, channelId: chanId(), smallIcon: 'ic_stat_luach', iconColor: '#E0852E', actionTypeId: n.loc ? 'leave' : 'luach', extra: { snooze: !!n.snooze, loc: n.loc || '', ref: n.ref || '' } });
 function whenText(e, begin, at) {
   const d = new Date(begin), n = new Date(at);
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
   const day = days === 0 ? 'היום' : days === 1 ? 'מחר' : `ביום ${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
   return day + (e.allDay ? '' : ' בשעה ' + timeStr(e.begin)) + (e.location ? ' · ' + e.location : '');
 }
+let sumNow = {}; // הסיכום הנכון של כל יום, כדי להשוות להודעה שכבר מוצגת בטלפון
 async function buildNotes() {
   const now = Date.now(), end = now + 45 * 864e5, [hh, mm] = String(st.prefs.nTime).split(':').map(Number), own = ls('nOwn', {}), out = [];
   const vis = new Set(visibleCals().map((c) => c.id)), days = new Map();
-  for (const e of await cal.events(now - 864e5, end + 8 * 864e5)) {
+  for (const e of await readEvents(now - 864e5, end + 8 * 864e5)) {
     if (e.title === BK_TITLE || (st.cals.length && !vis.has(e.calendarId))) continue;
     let begin = e.begin;
     if (e.allDay) { const d = new Date(e.begin); begin = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh, mm).getTime(); }
@@ -1138,37 +1234,68 @@ async function buildNotes() {
     if (!days.get(k).some((x) => x.begin === begin && x.name === e.title)) days.get(k).push({ begin, name: e.title, text: (e.allDay ? '' : timeStr(begin) + ' ') + (e.title || 'אירוע') });
     for (const o of offs) {
       const off = e.allDay && o < 1440 ? 0 : o, at = begin - off * 60000;
-      if (at > now && at <= end) out.push({ id: nid(`${e.id}|${e.begin}|${off}`), at, title: e.title || 'אירוע', body: whenText(e, begin, at) });
+      if (at > now && at <= end) out.push({ id: nid(`${e.id}|${e.begin}|${off}`), at, title: e.title || 'אירוע', body: whenText(e, begin, at), ref: e.id + '|' + e.begin });
     }
   }
   if (st.prefs.nHol) for (let i = 0; i < 45; i++) {
     const d = addDays(today.y, today.m, today.d, i), hs = holsOf(d.y, d.m, d.d), at = new Date(d.y, d.m - 1, d.d, hh, mm).getTime();
     if (hs.length && at > now) out.push({ id: nid('h' + key(d.y, d.m, d.d)), at, title: 'היום: ' + hs[0].name, body: hs.slice(1).map((h) => h.name).join(' · ') || 'לוח שנה' });
   }
+  sumNow = {};
+  const sumOf = (k, l) => ({ title: `בוקר טוב, היום יש לך ${l.length}`, body: [...l].sort((x, y) => x.begin - y.begin).map((x) => x.text).join(' · '), ref: 'm' + k });
+  for (const [k, l] of days) sumNow['m' + k] = sumOf(k, l);
   if (st.prefs.nSum) {
     const [sh, sm] = String(st.prefs.nSumTime || '07:00').split(':').map(Number);
     for (let i = 0; i < 30; i++) {
       const d = addDays(today.y, today.m, today.d, i), at = new Date(d.y, d.m - 1, d.d, sh, sm).getTime(), l = days.get(key(d.y, d.m, d.d));
-      if (l && at > now) out.push({ id: nid('m' + key(d.y, d.m, d.d)), at, title: `בוקר טוב, היום יש לך ${l.length}`, body: l.sort((x, y) => x.begin - y.begin).map((x) => x.text).join(' · ') });
+      if (l && at > now) out.push({ id: nid('m' + key(d.y, d.m, d.d)), at, ...sumOf(key(d.y, d.m, d.d), l) });
     }
   }
   const seen = new Set();
   const once = (n) => { const k = n.at + '|' + n.title.trim(); return !seen.has(k) && seen.add(k); }; // אותו אירוע בשני יומנים: התראה אחת
   return out.filter(once).sort((a, b) => a.at - b.at).slice(0, 150);
 }
-let planTimer = 0, planSig = '';
-function planSoon() { if (!LN) return; clearTimeout(planTimer); planTimer = setTimeout(plan, 2500); }
+let planTimer = 0, planSig = '', planRun = null, planMore = false;
+function planSoon() { if (!LN) return; clearTimeout(planTimer); planTimer = setTimeout(planNow, 2500); }
+// אחרי שמירה, מחיקה או יציאה מהאפליקציה: מיד. הטלפון עוצר טיימרים ברקע, והסיכום היומי היה נשאר עם השעה הישנה.
+// ריצה אחת בכל פעם: שתי ריצות במקביל יכלו להשאיר את הנתונים הישנים אחרונים.
+function planNow() {
+  if (!LN) return Promise.resolve();
+  clearTimeout(planTimer); planTimer = 0;
+  if (planRun) { planMore = true; return planRun; }
+  planRun = (async () => { do { planMore = false; await plan(); } while (planMore); })().finally(() => { planRun = null; });
+  return planRun;
+}
 async function plan() {
   try {
     if (!st.granted) return;
     const notes = st.prefs.nOn ? await buildNotes() : [];
     const sig = JSON.stringify([st.prefs.nSound, notes]);
     if (sig === planSig) return;
-    const old = ((await LN.getPending()).notifications || []).filter((n) => !st.prefs.nOn || !(n.extra && n.extra.snooze));
-    if (old.length) await LN.cancel({ notifications: old.map((n) => ({ id: n.id })) });
+    const pend = (await LN.getPending()).notifications || [];
+    // קודם קובעים את החדשות (אותו מספר מחליף את הישנה) ורק אז מבטלים את המיותרות, כדי שלא יהיה רגע בלי תזכורות
     if (notes.length) { await ensureChannel(); await LN.schedule({ notifications: notes.map(toLN) }); }
+    const keep = new Set(notes.map((n) => n.id)), live = new Set(notes.map((n) => n.ref)), stale = [];
+    const evs = st.prefs.nOn && pend.some((n) => n.extra && n.extra.snooze) ? new Set((await readEvents(Date.now() - 864e5, Date.now() + 45 * 864e5)).map((e) => e.id + '|' + e.begin)) : live;
+    for (const n of pend) {
+      if (keep.has(n.id)) continue;
+      const x = n.extra || {};
+      if (st.prefs.nOn && x.snooze && (!x.ref || (x.ref[0] === 'm' ? sumNow[x.ref] && sumNow[x.ref].body === n.body : evs.has(x.ref)))) continue; // "תזכיר בעוד שעה" שעדיין נכון
+      stale.push(n);
+    }
+    if (stale.length) await LN.cancel({ notifications: stale.map((n) => ({ id: n.id })) });
     planSig = sig;
+    await dropShown();
   } catch (e) { console.error('התראות', e); }
+}
+// הודעת הסיכום של היום שכבר מוצגת בטלפון, אבל השעות בה השתנו מאז: מורידים אותה
+async function dropShown() {
+  if (!LN.getDeliveredNotifications) return;
+  try {
+    const n = new Date(), k = 'm' + key(n.getFullYear(), n.getMonth() + 1, n.getDate()), id = nid(k), right = sumNow[k];
+    const old = ((await LN.getDeliveredNotifications()).notifications || []).filter((x) => x.id === id && x.body && !(right && right.body === x.body)).map((x) => ({ id: x.id, title: x.title, body: x.body }));
+    if (old.length) await LN.removeDeliveredNotifications({ notifications: old });
+  } catch (e) { /* גרסה ישנה בלי התמיכה */ }
 }
 async function notesInit() {
   if (!LN) return;
@@ -1179,7 +1306,7 @@ async function notesInit() {
       if (a.actionId === 'nav') { goNav('waze', a.notification.extra && a.notification.extra.loc); return; }
       if (a.actionId !== 'snooze') return;
       await ensureChannel();
-      await LN.schedule({ notifications: [toLN({ id: nid('s' + Date.now()), title: a.notification.title, body: a.notification.body, at: Date.now() + 3600e3, snooze: true })] });
+      await LN.schedule({ notifications: [toLN({ id: nid('s' + Date.now()), title: a.notification.title, body: a.notification.body, at: Date.now() + 3600e3, snooze: true, ref: (a.notification.extra || {}).ref })] });
       toast('אזכיר בעוד שעה');
     });
   } catch (e) { console.error('התראות', e); }
@@ -1256,9 +1383,9 @@ function popup(inner) {
   m.addEventListener('cancel', () => m.remove());
   return m;
 }
-function ask(text, yes = 'כן', danger = false) {
+function ask(text, yes = 'כן', danger = false, no = 'ביטול') {
   return new Promise((res) => {
-    const m = popup(`<div class="mq">${esc(text)}</div><button data-y class="${danger ? 'dng' : 'acc'}">${yes}</button><button data-n>ביטול</button>`);
+    const m = popup(`<div class="mq">${esc(text)}</div><button data-y class="${danger ? 'dng' : 'acc'}">${yes}</button><button data-n>${no}</button>`);
     m.addEventListener('cancel', () => res(false));
     m.querySelector('[data-y]').onclick = () => { m.remove(); res(true); };
     m.querySelector('[data-n]').onclick = () => m.dispatchEvent(new Event('cancel'));
@@ -1337,6 +1464,10 @@ new MutationObserver(() => {
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
 // כל שורה: [מהגרסה, הטקסט]. החלון מציג רק מה שנוסף אחרי הגרסה שהיתה מותקנת קודם
 const NEWS = [
+  [59, 'חדש: מילוי אירוע מצילום מסך. באירוע חדש לוחצים "מילוי מצילום מסך", והשם, התאריך, השעה והמקום מתמלאים לבד'],
+  [59, 'תוקן: אחרי שינוי שעה, התזכורת והסיכום היומי מתעדכנים מיד', 'a'],
+  [59, 'תוקן: אירוע שנמחק לא חוזר ללוח'],
+  [59, 'שמירה ומחיקה נבדקות מול היומן, ואם משהו לא נקלט מופיעה הודעה'],
   [29, 'סדר קבוע בכל יום: חגים למעלה בפס רצוף, ראש חודש מתחתם, ואז האירועים שלך'], [29, 'ראש חודש וחגים מסומנים פעם אחת בלבד'], [29, 'ראש חודש של יומיים מוצג כפס אחד'],
   [29, 'מסך "היומנים שלי" מסודר: העיקריים למעלה והשאר מקופלים'], [29, 'זמני שבת, חג וצום בלוח (מדליקים בהגדרות), וכרטיס שבת עם הפרשה'], [29, 'גוון לבן ושלושה גדלי כתב'],
   [29, '"היומנים שלי" מסודר בקבוצות, והסבר ליומן משותף'], [29, 'הלוח מופיע ב"הוספה ליומן" של אתרים ואפליקציות'], [29, 'התראה אחת לאירוע (שעה לפני) ולא שתיים'],
@@ -1405,6 +1536,9 @@ function showUpdate(n, root) {
   };
   document.body.appendChild(el);
 }
+
+// קובצי קריאת הטקסט מתמונה: יורדים פעם אחת, רק כשמשתמשים בזה
+const ocrBase = () => (localStorage.getItem('otaTest') || SITE) + 'ocr/';
 
 // ---------- איפה נשמר אירוע ----------
 function mainCal(list) { return list.find((c) => c.name === c.account && c.account === st.mainAcct) || list.find((c) => c.account === st.mainAcct && c.primary) || list.find((c) => c.account === st.mainAcct) || list.find((c) => c.primary) || list[0]; }
@@ -1658,7 +1792,7 @@ $('d').onclick = async (e) => {
   const box = $('d'); let el = null, x0 = 0, y0 = 0, pid = null, lock = false, dx = 0, swiped = 0;
   const reset = (smooth) => { if (!el) return; el.style.transition = smooth ? 'background-size .18s, transform .18s' : ''; el.style.setProperty('--sw', '0px'); el.style.transform = ''; el.classList.remove('swiping'); };
   box.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('button.ev[data-id]'); if (!b || e.target.closest('[data-done],[data-go]') || !e.isPrimary) return;
+    const b = e.target.closest('button.ev[data-id]'); if (!b || !e.isPrimary) return; // גם כשמתחילים מעל ה-✓: לחיצה עליו עדיין מסמנת, והחלקה מוחקת
     el = b; x0 = e.clientX; y0 = e.clientY; pid = e.pointerId; lock = false; dx = 0;
   });
   box.addEventListener('pointermove', (e) => {
@@ -1676,12 +1810,11 @@ $('d').onclick = async (e) => {
     if (lock) swiped = Date.now();
     if (go) { b.style.setProperty('--sw', '100%'); }
     else { reset(true); el = null; return; }
+    el = null; // מכאן השורה הזאת מטופלת לבד, גם אם נוגעים בינתיים בשורה אחרת
+    const undo = () => { b.style.transition = 'background-size .18s, transform .18s'; b.style.setProperty('--sw', '0px'); b.style.transform = ''; b.classList.remove('swiping'); };
     let ev = null; try { ev = await cal.getEvent(id); } catch (err) { /* נמשיך בלי פרטים */ }
     const yes = await ask(ev && ev.rrule ? 'למחוק את כל הסדרה של האירוע?' : 'למחוק את האירוע?', 'מחיקה', true);
-    if (!yes) { reset(true); el = null; return; }
-    el = null;
-    try { await cal.remove(id); } catch (err) { b.style.setProperty('--sw', '0px'); b.classList.remove('swiping'); toast('המחיקה נכשלה'); return; }
-    attSet(id, []); toast('נמחק'); await render();
+    if (!yes || !(await deleteEvent(id))) undo();
   };
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', (e) => { if (el && e.pointerId === pid) { reset(true); el = null; } });
   box.addEventListener('click', (e) => { if (Date.now() - swiped < 400) { e.stopPropagation(); e.preventDefault(); } }, true); // אחרי החלקה לא נפתח האירוע
@@ -1702,8 +1835,7 @@ async function evMenu(id) {
     if (a === 'edit') { m.remove(); openEditor({ id }); return; }
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = ev.rrule ? 'בטוח? תימחק כל הסדרה' : 'בטוח? לחץ שוב למחיקה'; return; }
     m.remove();
-    try { await cal.remove(id); } catch (err) { toast('המחיקה נכשלה'); return; }
-    toast('נמחק'); await render();
+    await deleteEvent(id);
   };
 }
 (function longPress() {
@@ -1731,7 +1863,7 @@ async function openSearch() {
   let all = null;
   const inp = body.querySelector('#sQ'), box = body.querySelector('#sR');
   inp.focus(); inp.oninput = () => show();
-  try { const vis = new Set(visibleCals().map((c) => c.id)); all = (await cal.events(Date.now() - 730 * 864e5, Date.now() + 730 * 864e5)).filter((e) => e.title !== BK_TITLE && (!st.cals.length || vis.has(e.calendarId))); } catch (e) { toast('החיפוש נכשל'); all = []; }
+  try { const vis = new Set(visibleCals().map((c) => c.id)); all = (await readEvents(Date.now() - 730 * 864e5, Date.now() + 730 * 864e5)).filter((e) => e.title !== BK_TITLE && (!st.cals.length || vis.has(e.calendarId))); } catch (e) { toast('החיפוש נכשל'); all = []; }
   function show() {
     if (!all) return;
     const v = inp.value.trim().toLowerCase(), now = Date.now();
@@ -1817,7 +1949,22 @@ window.addEventListener('resize', () => { if (st.view === 'month') render(false)
 let lastCheck = Date.now();
 setInterval(() => { if (!document.hidden) checkUpdate(false); }, 30 * 60000); // גם כשהאפליקציה נשארת פתוחה
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) { lastCheck = Date.now(); checkUpdate(false); } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; const n = new Date(); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); render(); });
-window.__app = { levels, st, setView, zoom, fromIncoming, step, render, fillAll, mv };
+const setToday = () => { const n = new Date(), k = key(today.y, today.m, today.d); Object.assign(today, { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }); return k !== key(today.y, today.m, today.d); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (planTimer) planNow(); return; } setToday(); render(); });
+// פעם בדקה, רק כשלא נוגעים במסך: אם היומן השתנה (סנכרון, מחשב, חצות) מציירים מחדש. אם לא: לא נוגעים בכלום
+const calm = () => !document.hidden && st.granted && sheet().hidden && !document.querySelector('.evmenu') && !sliding && !pending && !document.querySelector('#g.moving,#g.sizing,.ev.swiping');
+async function refreshQuiet() {
+  if (!calm()) return;
+  const was = JSON.stringify(st.events), day = setToday();
+  if (!(await loadRange())) return;
+  if (day || JSON.stringify(st.events) !== was) refreshQuiet.due = true;
+  if (!refreshQuiet.due || !calm()) return; // נגעו במסך בינתיים: מציירים בפעם הבאה
+  refreshQuiet.due = false;
+  if (st.view !== 'month' || day) { render(); return; }
+  planSoon(); widgetSoon(); indexEvents(); fillAll($('g'), capFor(mv.rh)); // בלי לבנות את הלוח מחדש ובלי להזיז את הגלילה
+  const l = $('d').querySelector('.list'), top = l ? l.scrollTop : 0; renderDayPanel(); const n = $('d').querySelector('.list'); if (n) n.scrollTop = top;
+}
+setInterval(refreshQuiet, 60000);
+window.__app = { levels, st, setView, zoom, fromIncoming, step, render, fillAll, mv, refreshQuiet, planNow, deleteEvent };
 // אחרי שהגופן נטען מציירים שוב, כדי שהמדידה של הטקסט תהיה זהה בכל ציור
 if (document.fonts) document.fonts.ready.then(() => twCache.clear()).then(() => { if (st.view === 'month') render(false); });

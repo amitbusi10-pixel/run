@@ -501,3 +501,22 @@ div.ev .tt{font-size:calc(14px*var(--fs))}div.ev .tm{font-size:calc(11px*var(--f
 .c .top:has(.rcm) .n{font-size:calc(15.5px*var(--fs))}
 @media (max-width:345px){.c .top{gap:0}.c .top:has(.rcm) .n{font-size:calc(13px*var(--fs));min-width:0}.c .top .rcm{font-size:calc(6.5px*var(--fs));padding:0}}
 @media (max-width:345px){.zl,.c.sel .zl,.zl.s-line,.c.sel .zl.s-line{font-size:calc(8.2px*var(--fs));letter-spacing:-.5px;margin-inline:0}.zl b{font-size:.8em}}
+
+/* מילוי אירוע מצילום */
+.scan{margin:0 0 10px}
+.scanb{display:flex;gap:8px}
+.scanb button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;font:inherit;font-size:14.5px;font-weight:700;line-height:1.2;color:var(--acc);background:none;border:1.5px solid var(--acc);border-radius:14px;padding:11px 8px}
+.scanb button:first-child{flex:1.45;background:var(--acc);color:#fff}
+.scanb button:disabled{opacity:.5}
+.scanb svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.scanm{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--bg2);color:var(--ink);font-size:14px;line-height:1.4}
+.scanm[hidden]{display:none}
+.scanm b,.scanm span{display:block}
+.scanm.bad{border:1.5px solid #d9534f}
+.scanm.ok{border:1.5px solid #3e9b6a}
+.scanm i{display:block;height:5px;border-radius:3px;margin-top:8px;background:linear-gradient(var(--acc),var(--acc)) right/var(--p,3%) 100% no-repeat,rgba(127,127,127,.25);transition:background-size .3s}
+.row.filled{animation:filled 1.6s ease-out}
+@keyframes filled{0%{box-shadow:inset 0 0 0 2px #3e9b6a}100%{box-shadow:inset 0 0 0 2px transparent}}
+/* סמל הבורר המובנה מיותר (לחיצה פותחת חלון שלנו), ובכתב גדול הוא חתך את התאריך */
+.two .row input::-webkit-calendar-picker-indicator{display:none}
+@media (max-width:340px){.two .row input{font-size:15px;letter-spacing:-.3px}}
