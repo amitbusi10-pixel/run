@@ -39,6 +39,7 @@ const weekStart = (y, m, d) => addDays(y, m, d, -wkdow(y, m, d));
 const diffDays = (a, b) => Math.round((utc(b.y, b.m, b.d) - utc(a.y, a.m, a.d)) / 864e5);
 const same = (a, b) => key(a.y, a.m, a.d) === key(b.y, b.m, b.d);
 
+function toastUndo(msg, undo) { toast(msg); const t = $('toast'), b = document.createElement('button'); b.textContent = 'להחזיר'; b.onclick = () => { t.hidden = true; undo(); }; t.append(b); clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 9000); }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2800); }
 function hebYear(n) {
   const r = n % 1000, H = ['', 'ק', 'ר', 'ש', 'ת', 'תק', 'תר', 'תש', 'תת', 'תתק'], T = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'], O = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
@@ -184,33 +185,51 @@ function indexEvents() {
   for (const l of byDay.values()) l.sort((a, b) => (b.allDay - a.allDay) || a.begin - b.begin);
 }
 // ---------- קריאה ומחיקה: מקום אחד לכל האפליקציה ----------
-// סנכרון עם גוגל יכול להחזיר אירוע שנמחק (למשל כשנמחק ממש אחרי שנוצר). זוכרים מה נמחק ליממה.
-// חזר בתוך שעה: מוחקים שוב לבד, פעם אחת. חזר שוב או מאוחר יותר: שואלים, כי אולי שוחזר בכוונה במחשב.
-const GONE_MS = 24 * 36e5, GONE_AUTO_MS = 36e5;
-const goneList = () => ls('gone', []).filter((g) => Date.now() - g.at < GONE_MS);
-const goneHit = (g, e) => g.cal === e.calendarId && g.title === (e.title || '') && g.allDay === !!e.allDay && g.rrule === (e.rrule || '')
-  && (g.rrule ? g.id === e.id : g.begin === e.begin && g.end === e.end && (g.id === e.id || g.loc === (e.location || '')));
-const goneAuto = (g) => !g.tries && Date.now() - g.at < GONE_AUTO_MS;
+// מחיקה היא לתמיד, בהחלקה, בלחיצה ארוכה ומהטופס. הסנכרון עם גוגל יכול להחזיר אירוע שנמחק, וגוגל גם יוצרת אירועים לבד ממיילים.
+// לכן כל מחיקה נרשמת בלי תפוגה, ואירוע שחזר לא מוצג ונמחק שוב. אותם כללים כתובים גם ב-native/Gone.java, לזמן שהאפליקציה סגורה.
+const GONE_MAX = 2000;
+const goneList = () => ls('gone', []);
+const goneSave = (l) => { const c = l.slice(-GONE_MAX); lsSet('gone', c); cal.goneData(c); };
+const fromMail = (e) => /g\.co\/calendar/.test(e.notes || ''); // המשפט שגוגל מוסיפה לכל אירוע שנוצר ממייל
+const goneKey = (g, e) => g.cal === e.calendarId && g.title === (e.title || '') && g.allDay === !!e.allDay && !g.rrule === !e.rrule && (!!g.rrule || g.begin === e.begin);
+// sid: המספר הקבוע בשרת. '' = עוד לא סונכרן, undefined = התקנה ישנה שלא יודעת
+function goneHit(g, e, sid) {
+  if (!goneKey(g, e)) return false;
+  if (g.id === e.id || (sid && sid === g.sid)) return true;
+  if (e.id < g.id || (g.keep || []).includes(e.id) || (sid && (g.ksid || []).includes(sid))) return false; // היה ביומן עוד לפני המחיקה: אירוע אחר
+  if (g.gm && fromMail(e)) return true; // גוגל יצרה אותו שוב מאותו מייל, או ממייל כפול
+  // נמחק לפני שהספיק להסתנכרן, או שאין מספר להשוות: רק עותק זהה, ורק ביממה הראשונה
+  return !(sid && g.sid) && Date.now() - g.at < 864e5 && g.loc === (e.location || '') && g.rrule === (e.rrule || '') && (!!g.rrule || g.end === e.end);
+}
 let goneBusy = false;
 async function readEvents(s, e) {
-  const list = await cal.events(s, e), gone = goneList();
-  if (!gone.length) return list;
-  const back = list.filter((x) => gone.some((g) => goneHit(g, x)));
-  if (!back.length) return list;
-  const auto = back.filter((x) => gone.some((g) => goneHit(g, x) && goneAuto(g)));
-  goneBack(auto, back.find((x) => !auto.includes(x)));
-  return list.filter((x) => !auto.includes(x));
+  const list = await cal.events(s, e), gone = goneList(); if (!gone.length) return list;
+  const names = new Set(gone.map((g) => g.title)), sus = list.filter((x) => names.has(x.title || '') && gone.some((g) => goneKey(g, x)));
+  if (!sus.length) return list;
+  const sids = (await cal.syncIds([...new Set(sus.map((x) => x.id))])) || {}, back = new Set(sus.filter((x) => gone.some((g) => goneHit(g, x, sids[x.id]))));
+  if (back.size) goneBack([...back], sids);
+  return list.filter((x) => !back.has(x));
 }
-async function goneBack(auto, other) {
+// מוחק שוב מהיומן. ניסיון חוזר מתרחק (4 דקות, 16, 64, עד יממה), כדי לא להיכנס ללולאה מול השרת. בינתיים האירוע פשוט לא מוצג
+async function goneBack(back, sids) {
   if (goneBusy) return; goneBusy = true;
-  const upd = (x, f) => lsSet('gone', goneList().flatMap((g) => (goneHit(g, x) ? f(g) : [g])));
   try {
-    const ids = new Set();
-    for (const x of auto) { if (ids.has(x.id)) continue; ids.add(x.id); try { await cal.remove(x.id); upd(x, (g) => [{ ...g, tries: g.tries + 1 }]); } catch (e) { /* ננסה שוב בקריאה הבאה */ } }
-    if (other && !document.hidden && sheet().hidden && !document.querySelector('.evmenu')) {
-      const again = await ask(`"${other.title || 'האירוע'}" שמחקת חזר מהסנכרון עם Google. למחוק שוב?`, 'למחוק שוב', true, 'להשאיר אותו');
-      if (again) { try { await cal.remove(other.id); st.events = st.events.filter((x) => x.id !== other.id); upd(other, (g) => [{ ...g, tries: g.tries + 1 }]); toast('נמחק'); } catch (e) { toast('המחיקה נכשלה'); } } else upd(other, () => []);
-      planNow(); render();
+    const ids = new Set(), wait = new Map(); // ההמתנה נקבעת פעם אחת לכל מחיקה, כדי שכל העותקים שחזרו ירדו יחד
+    for (const x of back) {
+      if (ids.has(x.id)) continue; ids.add(x.id);
+      const hit = goneList().filter((g) => goneHit(g, x, sids[x.id])), g = hit.find((y) => y.id === x.id) || hit[0]; if (!g) continue;
+      const gk = g.id + '|' + g.at; if (!wait.has(gk)) wait.set(gk, !!g.tries && Date.now() - (g.last || 0) < Math.min(864e5, 6e4 * 4 ** g.tries));
+      if (wait.get(gk)) continue;
+      const other = x.id !== g.id && !(sids[x.id] && sids[x.id] === g.sid);
+      if (other && !g.told && document.hidden) continue; // נמחק כשהמסך פתוח, כדי שתראה את ההודעה
+      let full = null; try { full = await cal.getEvent(x.id); } catch (e) { /* כבר ירד */ }
+      try { await cal.remove(x.id); } catch (e) { continue; } // ננסה שוב בקריאה הבאה
+      goneSave(goneList().map((y) => (y.id === g.id && y.at === g.at ? { ...y, tries: (y.tries || 0) + 1, last: Date.now(), told: y.told || other } : y)));
+      // עותק עם מספר אחר יכול להיות גם תור חדש באותה שעה: מודיעים פעם אחת ואפשר להחזיר
+      if (other && !g.told && full) toastUndo(`"${full.title || 'האירוע'}" שמחקת חזר, ונמחק שוב`, async () => {
+        const p = { calendarId: full.calendarId, title: full.title, start: full.begin, end: full.end, allDay: full.allDay, location: full.location, notes: full.notes, rrule: full.rrule || '', alerts: full.alerts || [] };
+        try { await cal.save(p); ungone(p); toast('האירוע הוחזר'); } catch (e) { toast('ההחזרה נכשלה'); } planNow(); render();
+      });
     }
   } finally { goneBusy = false; }
 }
@@ -220,18 +239,23 @@ const readOnly = (ev) => { const c = ev && calOf(ev.calendarId); return !!c && !
 async function deleteEvent(id) {
   let ev = null; try { ev = await cal.getEvent(id); } catch (e) { /* כבר לא קיים */ }
   if (readOnly(ev)) { toast('היומן הזה לקריאה בלבד, אי אפשר למחוק ממנו'); return false; }
+  let sids = null, keep = [];
+  if (ev) try { // אירועים אחרים באותו שם ובאותה שעה שכבר קיימים: הם לא חלק מהמחיקה
+    keep = [...new Set((await cal.events(ev.begin - 1000, Math.max(ev.end, ev.begin + 6e4) + 1000)).filter((x) => x.id !== id && x.calendarId === ev.calendarId && (x.title || '') === (ev.title || '') && x.begin === ev.begin).map((x) => x.id))];
+    sids = await cal.syncIds([id, ...keep]);
+  } catch (e) { /* בלי מספרים: משווים לפי הפרטים */ }
   try {
     await cal.remove(id);
     if (ev && (await cal.events(ev.begin - 1000, Math.max(ev.end, ev.begin + 6e4) + 1000)).some((x) => x.id === id)) { await cal.remove(id); if ((await cal.events(ev.begin - 1000, Math.max(ev.end, ev.begin + 6e4) + 1000)).some((x) => x.id === id)) throw new Error('עדיין קיים'); }
   } catch (e) { toast('המחיקה נכשלה'); return false; }
-  if (ev) lsSet('gone', [...goneList().filter((g) => g.id !== id), { id, cal: ev.calendarId, title: ev.title || '', begin: ev.begin, end: ev.end, allDay: !!ev.allDay, rrule: ev.rrule || '', loc: ev.location || '', at: Date.now(), tries: 0 }].slice(-40));
+  if (ev) goneSave([...goneList().filter((g) => g.id !== id), { id, sid: (sids || {})[id] || '', cal: ev.calendarId, title: ev.title || '', begin: ev.begin, end: ev.end, allDay: !!ev.allDay, rrule: ev.rrule || '', loc: ev.location || '', gm: fromMail(ev), keep, ksid: keep.map((k) => (sids || {})[k]).filter(Boolean), at: Date.now(), tries: 0 }]);
   const own = ls('nOwn', {}); if (own[id]) { delete own[id]; lsSet('nOwn', own); }
   st.events = st.events.filter((x) => x.id !== id); // יורד מהמסך מיד, לפני הקריאה מהיומן
   attSet(id, []); toast('נמחק'); planNow(); await render();
   return true;
 }
 // נשמר אירוע זהה למה שנמחק: זו כוונה, לא סנכרון. שוכחים את המחיקה
-const ungone = (p, id) => lsSet('gone', goneList().filter((g) => g.id !== id && !(g.title === p.title && g.begin === p.start)));
+const ungone = (p, id) => { const l = goneList(), n = l.filter((g) => g.id !== id && !(g.title === p.title && g.begin === p.start)); if (n.length !== l.length) goneSave(n); };
 // ---------- גיבוי: אירוע נסתר בשנת 2000 ביומן הראשי; גוגל מסנכרן אותו, ובמכשיר חדש האפליקציה קוראת אותו ----------
 const BK_TITLE = '⚙ גיבוי לוח שנה (לא למחוק)', BK_DAY = Date.UTC(2000, 0, 1);
 let bkTimer = 0;
@@ -663,7 +687,7 @@ function renderDayView() {
 
 // ---------- ציור ראשי ----------
 let marksSig = '', widgetTimer = 0; // נתוני היישומונים נשלחים אחרי שהדפדוף נרגע, כדי לא לעכב אותו
-const widgetSoon = () => { clearTimeout(widgetTimer); widgetTimer = setTimeout(() => { if (st.granted) cal.widgetData(visibleCals().map((c) => c.id), widgetHols()); }, 1200); };
+const widgetSoon = () => { clearTimeout(widgetTimer); widgetTimer = setTimeout(() => { if (st.granted) cal.goneData(goneList()); if (st.granted) cal.widgetData(visibleCals().map((c) => c.id), widgetHols()); }, 1200); };
 async function render(reload = true, dir = 0) {
   const sig = JSON.stringify(st.prefs); if (sig !== marksSig) { marksSig = sig; marksCache.clear(); }
   if (reload) { planSoon(); widgetSoon(); }
@@ -1468,6 +1492,7 @@ const NEWS = [
   [59, 'תוקן: אחרי שינוי שעה, התזכורת והסיכום היומי מתעדכנים מיד', 'a'],
   [59, 'תוקן: אירוע שנמחק לא חוזר ללוח'],
   [59, 'שמירה ומחיקה נבדקות מול היומן, ואם משהו לא נקלט מופיעה הודעה'],
+  [61, 'אירוע שמחקת נשאר מחוק לתמיד, גם אם גוגל מחזירה אותו או יוצרת אותו שוב ממייל, וגם כשהאפליקציה סגורה'],
   [60, 'מילוי מצילום מסך: תאריכים ושעות נקראים מדויק יותר, גם כשהם בתחילת שורה'],
   [29, 'סדר קבוע בכל יום: חגים למעלה בפס רצוף, ראש חודש מתחתם, ואז האירועים שלך'], [29, 'ראש חודש וחגים מסומנים פעם אחת בלבד'], [29, 'ראש חודש של יומיים מוצג כפס אחד'],
   [29, 'מסך "היומנים שלי" מסודר: העיקריים למעלה והשאר מקופלים'], [29, 'זמני שבת, חג וצום בלוח (מדליקים בהגדרות), וכרטיס שבת עם הפרשה'], [29, 'גוון לבן ושלושה גדלי כתב'],
