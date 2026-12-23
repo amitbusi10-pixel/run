@@ -127,9 +127,9 @@ function datesIn(line, now) {
   // מילים: היום, מחר, מחרתיים, "יום שלישי" (הקרוב)
   const rel = (n, at, score) => { const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + n); out.push({ y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate(), at, score, word: true }); };
   let x;
-  if ((x = new RegExp(`${NOTHEB}(?:ל)?מחרתיים${ENDHEB}`).exec(line))) rel(2, x.index, 2); else if ((x = new RegExp(`${NOTHEB}(?:ל)?מחר${ENDHEB}`).exec(line))) rel(1, x.index, 2);
+  if ((x = new RegExp(`${NOTHEB}(?:ל|ש)?מחרתיים${ENDHEB}`).exec(line))) rel(2, x.index, 2); else if ((x = new RegExp(`${NOTHEB}(?:ל|ש|ו)?מחר${ENDHEB}`).exec(line))) rel(1, x.index, 2);
   else if ((x = new RegExp(`${NOTHEB}(?:היום|הערב)${ENDHEB}`).exec(line))) rel(0, x.index, 1);
-  if ((x = new RegExp(`${NOTHEB}(?:ב?יום|ב|מיום)\\s*(${HE_DOW.join('|')})${ENDHEB}`).exec(line))) rel(((HE_DOW.indexOf(x[1]) - base.getDay() + 7) % 7) || 7, x.index, 1);
+  if ((x = new RegExp(`${NOTHEB}(?:ב?יום|ב|מיום|שביום)\\s*(${HE_DOW.join('|')})${ENDHEB}`).exec(line))) rel(((HE_DOW.indexOf(x[1]) - base.getDay() + 7) % 7) || 7, x.index, 1);
   return out;
 }
 
@@ -163,17 +163,23 @@ function timesIn(line) {
   return out;
 }
 
-const PLACE_KEY = /^[\s•·*\-|]*(?:כתובת|מיקום|מקום|היכן|איפה|אולם|location|address|where)(?:\s+(?:האירוע|המרפאה|המפגש|הסניף|הבדיקה))?\s*[:\-–]\s*(.+)$/i;
+const PLACE_KEY = /^[\s•·*\-|]*(?:כתובת|מיקום|מקום|היכן|איפה|אולם|location|address|where)(?:\s+(?:האירוע|המרפאה|המפגש|הסניף|הבדיקה))?\s*[:.\-–]\s*(.+)$/i;
 const STREET = /(?:^|[\s,(])(?:ב?רחוב|ברח['׳]|רח['׳]|שד['׳]|שדרות|דרך|סמטת|כיכר)\s+[א-ת"׳'\s]{2,30}\s*\d{0,4}/;
-const NAME_KEY = /^[\s•·*\-|]*(?:נושא|שם האירוע|כותרת|אירוע|סוג (?:ה)?(?:תור|בדיקה|טיפול|שירות)|subject|title|event|what)\s*[:\-–]\s*(.{2,})$/i;
+const NAME_KEY = /^[\s•·*\-|]*(?:נושא|שם האירוע|כותרת|אירוע|(?:סוג (?:ה)?)?(?:תור|בדיקה|טיפול|שירות)|subject|title|event|what)\s*[:\-–]\s*(.{2,})$/i;
 const NAME_HINT = /(?:^|[\s,.!:])((?:הזמנה ל|תור (?:ל|אצל |עם )|פגיש(?:ה|ת) |בדיקת |ביקור |טיפול |יום הולדת|בר מצו?וה|בת מצו?וה|חתונ(?:ה|ת)|ברית(?:ה)? |מסיב(?:ה|ת) |הופע(?:ה|ת) |הרצא(?:ה|ת) |ישיב(?:ה|ת) |אסיפ(?:ה|ת) |ראיון |טיסה |שיעור |חוג |סדנ(?:ה|ת) |כנס |מפגש |תזכורת ל)[^.!?\n]{0,60})/;
-const NOISE = /^(?:[\d\s:.,%+\-/|()✓•·]*|.{0,2}|(?:היום|אתמול|today|yesterday|הודעה|הקלדת הודעה|message|מקוון|online|sms|imessage|whatsapp|הוספה ליומן|פרטים נוספים|אישור|ביטול|שלום.{0,20}|היי.{0,15}|hello.{0,15}|hi.{0,15}|לקוח יקר.{0,20}))$/i;
+const NOISE = /^(?:(?:ה|ב)?(?:תאריך|מועד|שעה|שעות|מקום|מיקום|כתובת|טלפון)[\s:.]*|date|time|location|[\d\s:.,%+\-/|()✓•·]*|.{0,2}|(?:היום|אתמול|today|yesterday|הודעה|הקלדת הודעה|message|מקוון|online|sms|imessage|whatsapp|הוספה ליומן|פרטים נוספים|אישור|ביטול|שלום.{0,20}|היי.{0,15}|hello.{0,15}|hi.{0,15}|לקוח יקר.{0,20}))$/i;
 const clean = (t) => t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[|~_=<>\\^{}©®°»«]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** lines: [{t, h?, conf?}] או טקסט רגיל. מחזיר שדות לטופס, ורשימה של מה שנמצא (found). */
 export function eventFromImage(src, now = Date.now()) {
   const L = (Array.isArray(src) ? src : String(src || '').split(/\r?\n/).map((t) => ({ t }))).map((x) => ({ ...x, t: clean(x.t || '') })).filter((x) => x.t && (x.conf === undefined || x.conf > 25));
   if (!L.length) return null;
+  // שורה שנשברה באמצע: "בשעה 7" ואז "בערב", או "בשעה" ואז "08:20"
+  for (let i = 0; i + 1 < L.length; i++) {
+    const x = /^(בערב|בצהריים|אחה"צ|אחר הצהריים|בלילה|בבוקר)(?![א-ת])/.exec(L[i + 1].t);
+    if (x && /(?:בשעה|שעה)[\s:]*\d{1,2}(?::\d\d)?$/.test(L[i].t)) { L[i].t += ' ' + x[1]; L[i + 1].t = L[i + 1].t.slice(x[0].length).trim() || '-'; }
+  }
+  const tail = (i, re) => i > 0 && re.test(L[i - 1].t);
   const today0 = new Date(now); today0.setHours(0, 0, 0, 0);
   const dates = [], times = [];
   L.forEach((l, i) => {
@@ -181,10 +187,11 @@ export function eventFromImage(src, now = Date.now()) {
       let s = d.score; const past = new Date(d.y, d.m - 1, d.d) < today0;
       if (past) s -= 4; if (/תאריך|מועד|נקבע|ביום|יתקיים|date|when/i.test(l.t)) s += 2;
       if (/תאריך לידה|הונפק|נשלח|עודכן|הודפס|בתוקף|birth|issued/i.test(l.t)) s -= 5;
+      if (d.at < 3 && tail(i, /(?:בתאריך|תאריך|מועד|ביום)[\s:]*$/)) s += 2;
       if (timesIn(l.t).length) s += 1; dates.push({ ...d, i, s });
     }
     const rest = l.t.replace(/[\d:.,\s✓\/ap m-]/gi, '');
-    for (const t of timesIn(l.t)) times.push({ ...t, i, s: t.score - (rest.length < 2 && t.h2 === undefined ? 1 : 0) - (/✓|נשלח|נראה|עודכן|sent|seen/i.test(l.t) ? 2 : 0) });
+    for (const t of timesIn(l.t)) times.push({ ...t, i, s: (t.at < 3 && tail(i, /(?:בשעה|בשעות|שעה|שעות)[\s:]*$/) ? Math.max(4, t.score) : t.score) - (rest.length < 2 && t.h2 === undefined ? 1 : 0) - (/✓|נשלח|נראה|עודכן|sent|seen/i.test(l.t) ? 2 : 0) });
   });
   dates.sort((a, b) => b.s - a.s || a.i - b.i);
   const D = dates[0] && dates[0].s > -2 ? dates[0] : null;
@@ -253,6 +260,31 @@ async function prepare(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+const linesOf = (data) => {
+  const out = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) out.push({ t: l.text.trim(), h: l.bbox.y1 - l.bbox.y0, y: l.bbox.y0, conf: l.confidence, words: (l.words || []).map((x) => ({ t: x.text, conf: x.confidence, x0: x.bbox.x0, x1: x.bbox.x1 })) });
+  // שורה עברית שמספר מתוכה נקרא ",40" בתחילתה: הסדר התהפך. מסדרים מימין לשמאל לפי המקום בתמונה
+  for (const l of out) if (l.words.some((x) => /^[,.]\d/.test(x.t)) && /[א-ת]{2}/.test(l.t) && !/[a-z]{2}/i.test(l.t)) {
+    l.words = [...l.words].sort((x, y) => y.x1 - x.x1).map((x) => ({ ...x, t: x.t.replace(/^([,.])(\d+)$/, '$2$1') })); l.t = l.words.map((x) => x.t).join(' ');
+  }
+  return out;
+};
+const NUM = /(?<![\d.\/:])(?:(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[-–]\s?(?:[01]?\d|2[0-3]):[0-5]\d)?|(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])(?:\/(?:20)?\d\d)?|(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:20)?\d\d)(?![\d\/:])/;
+/** משלים בשורות העברית תאריכים ושעות שנקראו רק בקריאת המספרים, במקום הנכון בשורה */
+export function addNumbers(heb, eng) {
+  for (const e of eng) for (const n of e.words) {
+    const m = NUM.exec(n.t); if (!m) continue;
+    const mid = e.y + e.h / 2, l = heb.find((x) => mid > x.y && mid < x.y + x.h); if (!l || !l.words.length) continue;
+    const flat = (t) => t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\s]/g, ''); if (flat(l.t).includes(flat(m[0]))) continue;
+    const over = (x) => Math.min(x.x1, n.x1) - Math.max(x.x0, n.x0) > 0.4 * Math.min(x.x1 - x.x0, n.x1 - n.x0), hit = l.words.filter(over);
+    // ביטחון נמוך: רק אם המבנה מלא (08:20) ובעברית נקרא באותו מקום שבר של מספר
+    if (n.conf < 55 && !(m[0].length >= 5 && hit.length && hit.every((x) => /^[\d.,:\/\-]{1,4}$/.test(flat(x.t))))) continue;
+    // באותו מקום כבר נקרא תאריך או שעה בביטחון גבוה יותר, או מילה בעברית: לא נוגעים
+    if (hit.some((x) => (NUM.test(x.t) && x.conf >= n.conf) || (x.t.match(/[א-ת]/g) || []).length > 2)) continue;
+    const c = (n.x0 + n.x1) / 2, rtl = /[א-ת]/.test(l.t), rest = l.words.filter((x) => !hit.includes(x)); let at = rest.findIndex((x) => (rtl ? (x.x0 + x.x1) / 2 < c : (x.x0 + x.x1) / 2 > c)); if (at < 0) at = rest.length;
+    rest.splice(at, 0, { t: m[0], conf: n.conf, x0: n.x0, x1: n.x1 }); l.words = rest; l.t = rest.map((x) => x.t).join(' ');
+  }
+}
 let ocrWorker = null;
 /** קורא את הטקסט שבתמונה. base: הכתובת של קובצי המנוע. onStep(0..100) להתקדמות. */
 export async function readImage(file, base, onStep = () => {}) {
@@ -265,11 +297,16 @@ export async function readImage(file, base, onStep = () => {}) {
     })();
     ocrWorker.catch(() => { ocrWorker = null; });
   }
-  w0.log = (x) => onStep(x.status === 'recognizing text' ? 30 + Math.round(x.progress * 70) : Math.round((x.progress || 0) * 25));
+  let from = 30, len = 40; w0.log = (x) => onStep(x.status === 'recognizing text' ? from + Math.round(x.progress * len) : Math.min(from, Math.round((x.progress || 0) * 25)));
   const w = await ocrWorker, { data } = await w.recognize(canvas, {}, { text: true, blocks: true });
+  const lines = linesOf(data);
+  // קריאה שנייה, למספרים בלבד: קורא העברית מפספס לפעמים תאריך או שעה בתחילת שורה, וקורא האנגלית קורא אותם נכון
+  try {
+    from = 70; len = 30; await w.reinitialize('eng');
+    addNumbers(lines, linesOf((await w.recognize(canvas, {}, { text: true, blocks: true })).data));
+    await w.reinitialize(['heb', 'eng']);
+  } catch (e) { ocrWorker = null; w.terminate().catch(() => {}); }
   clearTimeout(w0.off); w0.off = setTimeout(() => { const k = ocrWorker; ocrWorker = null; k && k.then((z) => z.terminate()).catch(() => {}); }, 60000); // משחררים זיכרון אחרי דקה
-  const lines = [];
-  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) lines.push({ t: l.text.trim(), h: l.bbox.y1 - l.bbox.y0, y: l.bbox.y0, conf: l.confidence });
   return lines.length ? lines : String(data.text || '').split('\n').map((t) => ({ t }));
 }
 const w0 = { log: () => {}, off: 0 };
