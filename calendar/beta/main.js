@@ -1038,6 +1038,7 @@ async function openEditor(opt) {
     <div class="row"><div class="sw"><span>יום שלם</span><input type="checkbox" id="fAll" ${ev.allDay ? 'checked' : ''}></div></div>
     <div class="two"><div class="row stack"><label>התחלה</label><input type="date" id="fSd" value="${sd}"><input type="time" id="fSt" value="${stm}"></div>
     <div class="row stack"><label>סיום</label><input type="date" id="fEd" value="${ed}"><input type="time" id="fEt" value="${etm}"></div></div>
+    <div class="row" id="eachRow" hidden><div class="sw"><span>אירוע נפרד בכל יום<small id="eachTxt" style="display:block;opacity:.7"></small></span><input type="checkbox" id="fEach"></div></div>
     <div class="row stack"><label>צבע</label><div class="colors" id="fCol">${PALETTE.map((c) => `<i data-c="${c}" class="${c.toLowerCase() === (ev.color || '').toLowerCase() ? 'on' : ''}" style="background:${c}"></i>`).join('')}</div></div>
     <div class="two pair">
     <div class="row stack" ${window.__WEBAPP ? 'hidden' : ''}><label>התראה</label><select id="fAl">${alertOpts.map(([v, t]) => `<option value="${v}" ${v === alert0 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -1103,11 +1104,36 @@ async function openEditor(opt) {
   let color = ev.color;
   const q = (id) => $(id);
   const syncAll = () => { const a = q('fAll').checked; q('fSt').style.display = q('fEt').style.display = a ? 'none' : ''; };
-  syncAll(); q('fAll').onchange = syncAll;
+  syncAll();
+  // כמה ימים ברצף עם שעות (כמו משמרת): אירוע נפרד בכל יום. שם שמור לא משנה את הימים שבחרת
+  const dayNo = (id) => { const [y, m, d] = q(id).value.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  const setDay = (id, n) => { const d = new Date(n * 864e5); q(id).value = dstr(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); };
+  const night = () => q('fEt').value <= q('fSt').value;
+  // ימים נוספים אחרי הראשון. אירוע אחד שעובר חצות (22:00 עד 06:00) הוא יום אחד
+  const extraDays = () => { const n = dayNo('fEd') - dayNo('fSd'); return n > 0 && !(n === 1 && !q('fAll').checked && night() && !q('fEach').checked) ? n : 0; };
+  let eachUser = false, fromTpl = false;
+  const eachOk = () => !opt.id && opt.tpl === undefined && !q('fAll').checked && !/DAILY|BYDAY/.test(q('fRep').value) && extraDays() > 0;
+  const isEach = () => eachOk() && q('fEach').checked;
+  const syncEach = () => {
+    if (!extraDays()) q('fEach').checked = false;
+    else if (fromTpl && !eachUser) q('fEach').checked = true;
+    const ok = eachOk(), n = extraDays() + 1; q('eachRow').hidden = !ok; if (!ok) return;
+    q('eachTxt').textContent = q('fEach').checked ? `יישמרו ${n} אירועים, בכל יום \u2066${q('fSt').value} – ${q('fEt').value}\u2069` : 'כבוי: אירוע אחד ארוך על כל הימים';
+  };
+  q('fEach').addEventListener('change', () => { eachUser = true; syncEach(); });
+  q('fAll').onchange = () => { syncAll(); syncEach(); };
   const at = (d, t) => new Date(`${q(d).value}T${q(t).value || '00:00'}`).getTime();
   let lastStart = at('fSd', 'fSt');
-  const moveEnd = () => { const s = at('fSd', 'fSt'); if (!s || !lastStart) { lastStart = s; return; } const e2 = new Date(at('fEd', 'fEt') + (s - lastStart)); lastStart = s; if (isNaN(e2)) return; q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); };
+  const moveEnd = () => { const s = at('fSd', 'fSt');
+    if (s && lastStart && isEach()) { // בכל יום בנפרד: שינוי תאריך מזיז את הימים, ושינוי שעה מזיז רק את השעה
+      const o = new Date(lastStart), n = new Date(s), [h, m] = q('fEt').value.split(':').map(Number);
+      setDay('fEd', dayNo('fEd') + Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(o.getFullYear(), o.getMonth(), o.getDate())) / 864e5));
+      const t = ((h * 60 + m + (n.getHours() * 60 + n.getMinutes()) - (o.getHours() * 60 + o.getMinutes())) % 1440 + 1440) % 1440;
+      q('fEt').value = pad(Math.floor(t / 60)) + ':' + pad(t % 60); lastStart = s; return;
+    }
+    if (!s || !lastStart) { lastStart = s; return; } const e2 = new Date(at('fEd', 'fEt') + (s - lastStart)); lastStart = s; if (isNaN(e2)) return; q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); };
   q('fSd').addEventListener('change', moveEnd); q('fSt').addEventListener('change', moveEnd);
+  ['fSd', 'fSt', 'fEd', 'fEt', 'fRep'].forEach((x) => q(x).addEventListener('change', syncEach)); syncEach();
   let setColor = (c) => { color = c; [...q('fCol').children].forEach((i) => i.classList.toggle('on', i.dataset.c === c)); };
   q('fCol').onclick = (e) => { if (e.target.dataset.c) setColor(e.target.dataset.c); };
   q('shX').onclick = closeSheet;
@@ -1130,12 +1156,16 @@ async function openEditor(opt) {
 
   // השלמה אוטומטית מתחת לכותרת: אותיות פותחות, צבע ופרטים משם קודם
   const applyTpl = (name, t) => {
+    const more = extraDays(); // הימים שבחרת, לפני שהשם השמור ממלא שעות
     q('fTitle').value = name; q('fShort').value = t.short || ''; setColor(t.color || color);
     q('fAl').value = t.alert ?? q('fAl').value;
     if ([...q('fRep').options].some((o) => o.value === t.rrule)) q('fRep').value = t.rrule || '';
     q('fLoc').value = t.location || q('fLoc').value; if (t.notes) q('fNote').value = t.notes; q('fAll').checked = !!t.allDay; syncAll();
         if (!t.allDay && t.start) { q('fSt').value = t.start; const s = new Date(`${q('fSd').value}T${t.start}`); const e2 = new Date(s.getTime() + (t.durMin || 60) * 60000); q('fEd').value = dstr(e2.getFullYear(), e2.getMonth() + 1, e2.getDate()); q('fEt').value = pad(e2.getHours()) + ':' + pad(e2.getMinutes()); }
-    lastStart = at('fSd', 'fSt'); q('sug').hidden = true;
+    if (more && /DAILY|BYDAY/.test(q('fRep').value)) q('fRep').value = ''; // בחרת ימים מסוימים: לא חזרה בלי סוף
+    if (more) setDay('fEd', dayNo('fSd') + more); else if (t.allDay) q('fEd').value = q('fSd').value;
+    q('fEach').checked = more > 0; fromTpl = true; eachUser = false;
+    lastStart = at('fSd', 'fSt'); q('sug').hidden = true; syncEach(); prev();
   };
   const fillScan = (r) => {
     const put = (id, v) => { q(id).value = v; const row = q(id).closest('.row'); row.classList.remove('filled'); void row.offsetWidth; row.classList.add('filled'); };
@@ -1147,7 +1177,7 @@ async function openEditor(opt) {
       put('fSt', timeStr(r.begin)); put('fEt', timeStr(r.end)); q('fAll').checked = false;
       if (!r.dated) { const x = new Date(q('fSd').value + 'T00:00'); if (b.getDate() !== a.getDate()) x.setDate(x.getDate() + 1); put('fEd', day(x)); } // יש שעה בלי תאריך: היום שבחרת בלוח
     } else if (r.dated) q('fAll').checked = true;
-    syncAll(); lastStart = at('fSd', 'fSt'); q('sug').hidden = true; prev(); drawJoin();
+    syncAll(); lastStart = at('fSd', 'fSt'); q('sug').hidden = true; syncEach(); prev(); drawJoin();
     const mn = $('sheet').querySelector('.mini .mn'); if (mn) mn.textContent = +q('fSd').value.slice(8);
   };
   if (!opt.id && opt.tpl === undefined) {
@@ -1174,7 +1204,7 @@ async function openEditor(opt) {
     const [y, m, d] = q('fSd').value.split('-').map(Number), all = q('fAll').checked, [h, mi] = (q('fSt').value || '0:0').split(':').map(Number);
     window.open('https://wa.me/?text=' + encodeURIComponent(shareText(q('fTitle').value.trim() || 'אירוע', all ? utc(y, m, d) : new Date(y, m - 1, d, h, mi).getTime(), all, q('fLoc').value.trim())), '_blank');
   };
-  let madeId = null;
+  const made = []; // מה שכבר נוצר בניסיון קודם
   q('shOk').onclick = async () => {
     if (opt.tpl !== undefined) { // שמירת שם קבוע, לא אירוע ביומן
       const name = q('fTitle').value.trim(), all = q('fAll').checked; if (!name) { toast('כתוב שם'); return; }
@@ -1189,29 +1219,43 @@ async function openEditor(opt) {
     let start, end;
     if (all) { start = utc(sy, sm, sdy); end = utc(ey, em, edy) + 86400000; }
     else { const [sh, smi] = q('fSt').value.split(':').map(Number), [eh, emi] = q('fEt').value.split(':').map(Number); start = new Date(sy, sm - 1, sdy, sh, smi).getTime(); end = new Date(ey, em - 1, edy, eh, emi).getTime(); }
+    // רשימת האירועים לשמירה: אחד, או אחד לכל יום
+    const each = isEach(), slots = [];
+    if (each) {
+      const n = extraDays() + 1, [sh, smi] = q('fSt').value.split(':').map(Number), [eh, emi] = q('fEt').value.split(':').map(Number), over = night() ? 1 : 0;
+      if (n > 62) { toast('אפשר עד 62 ימים בבת אחת'); return; }
+      for (let i = 0; i < n; i++) slots.push([new Date(sy, sm - 1, sdy + i, sh, smi).getTime(), new Date(sy, sm - 1, sdy + i + over, eh, emi).getTime()]);
+      [start, end] = slots[0];
+    }
     if (!(end > start)) { if (all) end = start + 86400000; else { toast('שעת הסיום חייבת להיות אחרי ההתחלה'); return; } }
     if (!q('fCal').value) { toast('אין יומן לכתיבה. בדוק שחשבון גוגל מסונכרן בטלפון'); return; }
     const alerts = q('fAl').value === alert0 ? (ev.alerts || []) : q('fAl').value === '' ? [] : [Number(q('fAl').value)];
     const payload = { id: opt.id, calendarId: Number(q('fCal').value), title: title || '(ללא כותרת)', start, end, allDay: all, location: q('fLoc').value.trim(), notes: q('fNote').value, rrule: q('fRep').value, color: opt.id && !ev.ownColor && color === ev.color ? undefined : color, alerts };
     const al = q('fAl').value, shortV = q('fShort').value.trim(), touched = q('fShort').dataset.touched, stV = q('fSt').value;
-    let saved; if (madeId) payload.id = madeId; // נוצר בניסיון קודם שלא אומת: מעדכנים אותו, לא יוצרים כפול
+    if (!each) slots.push([start, end]);
     if (opt.id && readOnly(ev)) { toast('היומן הזה לקריאה בלבד, השינוי לא יישמר'); return; }
     q('shOk').disabled = true; // לחיצה כפולה לא יוצרת שני אירועים
-    try { saved = await cal.save(payload); } catch (e) { toast('השמירה נכשלה'); if (q('shOk')) q('shOk').disabled = false; return; }
-    const evId = opt.id || (saved && saved.id);
-    if (!opt.id) madeId = evId;
-    try { // בדיקה מול היומן עצמו: השעה והשם שנשמרו הם אלה שביקשת
-      const chk = await cal.getEvent(evId);
-      if (chk.begin !== start || (chk.title || '') !== payload.title) throw new Error('לא תואם');
-    } catch (e) { toast('היומן לא קיבל את השינוי. נסה שוב'); if (q('shOk')) q('shOk').disabled = false; return; }
-    ungone(payload, evId);
-    if (evId && al !== alert0) { const own = ls('nOwn', {}); own[evId] = al === '' ? [] : [Number(al)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
+    const ids = [], again = (m) => { toast(m); if (q('shOk')) q('shOk').disabled = false; };
+    for (let i = 0; i < slots.length; i++) {
+      const [bs, be] = slots[i], one = { ...payload, id: opt.id || made[i], start: bs, end: be }; let saved; // נוצר בניסיון קודם: מעדכנים אותו, לא יוצרים כפול
+      const part = slots.length > 1 ? ` (נשמרו ${i} מתוך ${slots.length})` : '';
+      try { saved = await cal.save(one); } catch (e) { again('השמירה נכשלה' + part); return; }
+      const id = opt.id || (saved && saved.id) || made[i];
+      if (!opt.id) made[i] = id;
+      try { // בדיקה מול היומן עצמו: השעה והשם שנשמרו הם אלה שביקשת
+        const chk = await cal.getEvent(id);
+        if (chk.begin !== bs || (chk.title || '') !== payload.title) throw new Error('לא תואם');
+      } catch (e) { again('היומן לא קיבל את השינוי. נסה שוב' + part); return; }
+      ungone(one, id); ids.push(id);
+      if (id && al !== alert0) { const own = ls('nOwn', {}); own[id] = al === '' ? [] : [Number(al)]; lsSet('nOwn', own); } // התראה שונה לאירוע הזה בלבד
+      if (id && picsTouched) await attSet(id, pics);
+    }
+    const evId = ids[0];
     const sh = shortV || (touched ? '' : (tpls()[title] || {}).short || '');
     if (title && (tpls()[title] || sh)) { const t = tpls(); t[title] = { ...t[title], short: sh || undefined }; lsSet('tpl', t); }
     const keep = { color, alert: al, rrule: payload.rrule, location: payload.location, notes: payload.notes, allDay: all, start: all ? '' : stV, durMin: all ? 0 : Math.round((end - start) / 60000), cal: payload.calendarId };
-    if (evId && picsTouched) await attSet(evId, pics);
     lsSet('lastCal', payload.calendarId);
-    closeSheet(); toast('נשמר'); planNow(); await render();
+    closeSheet(); toast(ids.length > 1 ? `נשמרו ${ids.length} אירועים` : 'נשמר'); planNow(); await render();
     if (title && !opt.id) await offerSave(title, keep, evId);
   };
   if (opt.id) q('shDel').onclick = async () => {
@@ -1488,6 +1532,8 @@ new MutationObserver(() => {
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
 // כל שורה: [מהגרסה, הטקסט]. החלון מציג רק מה שנוסף אחרי הגרסה שהיתה מותקנת קודם
 const NEWS = [
+  [62, 'תוקן: בחירת שם שמור (כמו משמרת) לכמה ימים ברצף שומרת את כל הימים, אירוע נפרד בכל יום עם השעות של המשמרת'],
+  [62, 'מילוי מצילום מסך: שעה או טווח שעות שנשברו בין שתי שורות נקראים נכון'],
   [59, 'חדש: מילוי אירוע מצילום מסך. באירוע חדש לוחצים "מילוי מצילום מסך", והשם, התאריך, השעה והמקום מתמלאים לבד'],
   [59, 'תוקן: אחרי שינוי שעה, התזכורת והסיכום היומי מתעדכנים מיד', 'a'],
   [59, 'תוקן: אירוע שנמחק לא חוזר ללוח'],

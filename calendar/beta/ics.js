@@ -179,6 +179,11 @@ export function eventFromImage(src, now = Date.now()) {
     const x = /^(בערב|בצהריים|אחה"צ|אחר הצהריים|בלילה|בבוקר)(?![א-ת])/.exec(L[i + 1].t);
     if (x && /(?:בשעה|שעה)[\s:]*\d{1,2}(?::\d\d)?$/.test(L[i].t)) { L[i].t += ' ' + x[1]; L[i + 1].t = L[i + 1].t.slice(x[0].length).trim() || '-'; }
   }
+  // טווח שנשבר בין שורות: "11:00 -" ואז "12:30"
+  for (let i = 0; i + 1 < L.length; i++) {
+    const x = /^(?:[-–—]\s*)?((?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?)(?![\d:\/])/i.exec(L[i + 1].t);
+    if (x && /(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?\s*[-–—]$/i.test(L[i].t)) { L[i].t += ' ' + x[1]; L[i + 1].t = L[i + 1].t.slice(x[0].length).trim() || '-'; }
+  }
   const tail = (i, re) => i > 0 && re.test(L[i - 1].t);
   const today0 = new Date(now); today0.setHours(0, 0, 0, 0);
   const dates = [], times = [];
@@ -273,10 +278,13 @@ const NUM = /(?<![\d.\/:])(?:(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[-–]\s?(?:[01]?\d
 /** משלים בשורות העברית תאריכים ושעות שנקראו רק בקריאת המספרים, במקום הנכון בשורה */
 export function addNumbers(heb, eng) {
   for (const e of eng) for (const n of e.words) {
-    const m = NUM.exec(n.t); if (!m) continue;
+    const nt = n.t.replace(/^[.,;]+(?=\d)/, ''), short = n.conf >= 70 && /^(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?=[.,;]?$)/.exec(nt); // סימן פיסוק נדבק למספר: .08:20
+    const m = NUM.exec(nt) || short; if (!m) continue;
     const mid = e.y + e.h / 2, l = heb.find((x) => mid > x.y && mid < x.y + x.h); if (!l || !l.words.length) continue;
     const flat = (t) => t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\s]/g, ''); if (flat(l.t).includes(flat(m[0]))) continue;
     const over = (x) => Math.min(x.x1, n.x1) - Math.max(x.x0, n.x0) > 0.4 * Math.min(x.x1 - x.x0, n.x1 - n.x0), hit = l.words.filter(over);
+    // תאריך קצר (14.1) נראה גם כמו מחיר: רק אם בעברית נשאר ממנו שבר באותו מקום
+    if (m === short && !(hit.length === 1 && /^[.,]?\d{1,2}[.,]?$/.test(flat(hit[0].t)))) continue;
     // ביטחון נמוך: רק אם המבנה מלא (08:20) ובעברית נקרא באותו מקום שבר של מספר
     if (n.conf < 55 && !(m[0].length >= 5 && hit.length && hit.every((x) => /^[\d.,:\/\-]{1,4}$/.test(flat(x.t))))) continue;
     // באותו מקום כבר נקרא תאריך או שעה בביטחון גבוה יותר, או מילה בעברית: לא נוגעים
