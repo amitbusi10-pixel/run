@@ -1082,7 +1082,7 @@ async function openEditor(opt) {
       let r = null;
       try {
         const lines = await readImage(f, ocrBase(), (p) => { const i = alive() && $('scanMsg').querySelector('i'); if (i) i.style.setProperty('--p', Math.max(3, p) + '%'); });
-        r = eventFromImage(lines);
+        r = eventFromImage(lines, Date.now(), PLACES);
       } catch (err) { console.warn('קריאת תמונה', err); if (alive()) { lock(false); say(navigator.onLine === false ? 'אין אינטרנט. בפעם הראשונה צריך חיבור כדי להוריד את קורא הטקסט.' : 'לא הצלחתי לקרוא את התמונה. נסה שוב או מלא ידנית.', 'bad'); } return; }
       if (!alive()) return;
       lock(false);
@@ -1091,7 +1091,7 @@ async function openEditor(opt) {
       if (!r || !r.found.length) { say('לא מצאתי פרטים בתמונה. היא צורפה לאירוע, ואפשר למלא ידנית.', 'bad'); return; }
       fillScan(r);
       const miss = ['שם', 'תאריך', 'שעה'].filter((x) => !r.found.includes(x));
-      say(`<b>מילאתי: ${r.found.join(', ')}</b><span>${miss.length ? 'לא מצאתי: ' + miss.join(', ') + '. ' : ''}לבדוק את הפרטים ואז לשמור.</span>`, 'ok');
+      say(`<b>מילאתי: ${r.found.join(', ')}</b><span>${miss.length ? 'לא מצאתי: ' + miss.join(', ') + '. ' : ''}${r.clash ? '<b>היום בשבוע לא מתאים לתאריך, כדאי לבדוק אותו.</b> ' : ''}לבדוק את הפרטים ואז לשמור.</span>`, 'ok');
     };
     $('scanFile').onchange = go; $('scanShot').onchange = go;
   }
@@ -1219,6 +1219,12 @@ async function openEditor(opt) {
     let start, end;
     if (all) { start = utc(sy, sm, sdy); end = utc(ey, em, edy) + 86400000; }
     else { const [sh, smi] = q('fSt').value.split(':').map(Number), [eh, emi] = q('fEt').value.split(':').map(Number); start = new Date(sy, sm - 1, sdy, sh, smi).getTime(); end = new Date(ey, em - 1, edy, eh, emi).getTime(); }
+    // "ימים א׳–ה׳" שנקבע בשישי או בשבת: אנדרואיד מציג גם את יום ההתחלה עצמו, לכן מתחילים ביום ראשון שאחריו
+    if (!opt.id && /BYDAY=SU,MO,TU,WE,TH/.test(q('fRep').value)) {
+      const wd = new Date(sy, sm - 1, sdy).getDay(), add = wd === 5 ? 2 : wd === 6 ? 1 : 0;
+      if (add && all) { start += add * 864e5; end += add * 864e5; }
+      else if (add) { const [sh, smi] = q('fSt').value.split(':').map(Number), [eh, emi] = q('fEt').value.split(':').map(Number); start = new Date(sy, sm - 1, sdy + add, sh, smi).getTime(); end = new Date(ey, em - 1, edy + add, eh, emi).getTime(); }
+    }
     // רשימת האירועים לשמירה: אחד, או אחד לכל יום
     const each = isEach(), slots = [];
     if (each) {
@@ -1339,7 +1345,7 @@ async function plan() {
     if (!st.granted) return;
     const notes = st.prefs.nOn ? await buildNotes() : [];
     const sig = JSON.stringify([st.prefs.nSound, notes]);
-    if (sig === planSig) return;
+    if (sig === planSig) { await dropShown(); return; } // אין תזכורת חדשה, אבל הודעת סיכום שכבר מוצגת אולי השתנתה
     const pend = (await LN.getPending()).notifications || [];
     // קודם קובעים את החדשות (אותו מספר מחליף את הישנה) ורק אז מבטלים את המיותרות, כדי שלא יהיה רגע בלי תזכורות
     if (notes.length) { await ensureChannel(); await LN.schedule({ notifications: notes.map(toLN) }); }
@@ -1532,6 +1538,10 @@ new MutationObserver(() => {
 // ---------- מה חדש: מוצג פעם אחת אחרי עדכון ----------
 // כל שורה: [מהגרסה, הטקסט]. החלון מציג רק מה שנוסף אחרי הגרסה שהיתה מותקנת קודם
 const NEWS = [
+  [66, 'תוקן: הודעת סיכום יומי ישנה יורדת מהמסך גם כשמשנים אירוע של היום מאוחר בערב'],
+  [65, 'מילוי מצילום מסך נכתב מחדש ומדויק יותר: שם האירוע בלבד, מקום מלא (שם המקום, רחוב, מספר ועיר), תאריך ושעה'],
+  [65, 'מילוי מצילום מסך: אם שעת האירוע לא נקראת ברור, היא נשארת ריקה ולא מתמלאת בשעה אחרת מהצילום'],
+  [63, 'תוקן: חזרה בימים א׳–ה׳ שנקבעה ביום שישי או שבת מתחילה ביום ראשון, ולא מופיעה בסוף השבוע'],
   [62, 'תוקן: בחירת שם שמור (כמו משמרת) לכמה ימים ברצף שומרת את כל הימים, אירוע נפרד בכל יום עם השעות של המשמרת'],
   [62, 'מילוי מצילום מסך: שעה או טווח שעות שנשברו בין שתי שורות נקראים נכון'],
   [59, 'חדש: מילוי אירוע מצילום מסך. באירוע חדש לוחצים "מילוי מצילום מסך", והשם, התאריך, השעה והמקום מתמלאים לבד'],
