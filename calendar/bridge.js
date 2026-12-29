@@ -58,6 +58,18 @@ export function widgetData(ids, hols) {
   widgetCals = sig;
   try { Promise.resolve(plugin.setWidgetCalendars({ ids: s, hols, colors })).catch(() => {}); } catch (e) { /* התקנה ישנה */ }
 }
+// אירועים שנמחקו: נשמרים גם בטלפון, כדי שהמחיקה תחזיק גם כשהאפליקציה סגורה
+let goneSent = null;
+export function goneData(list) {
+  const s = JSON.stringify(list); if (!NATIVE || s === goneSent) return;
+  goneSent = s;
+  try { Promise.resolve(plugin.setGone({ list: s })).catch(() => {}); } catch (e) { /* התקנה ישנה */ }
+}
+// המספר הקבוע של אירוע בשרת: { id: 'מספר' }. ‏null: ההתקנה ישנה ולא יודעת
+export async function syncIds(ids) {
+  if (NATIVE) { try { return await plugin.syncIds({ ids }); } catch (e) { return null; } }
+  return window.__noSid ? null : Object.fromEntries(ids.map((i) => [i, (demo.db.events.find((x) => x.id === i) || {}).sid || '']));
+}
 export function onWidget(cb) {
   if (!NATIVE) return;
   try { Promise.resolve(plugin.addListener('widget', (r) => cb(r.action))).catch(() => {}); } catch (e) { /* התקנה ישנה */ }
@@ -115,7 +127,7 @@ export async function save(ev) { // ev: { id?, calendarId, title, start, end, al
     if (id && color) putColor(id, color, ev.title);
     return { id };
   }
-  const row = { id: ev.id || demo.db.next++, title: ev.title, begin: ev.start, end: ev.end, allDay: ev.allDay, color: p.color, calendarId: ev.calendarId, rrule: ev.rrule || '', alerts: ev.alerts || [], location: ev.location, notes: ev.notes };
+  const row = { id: ev.id || demo.db.next++, title: ev.title, begin: ev.start, end: ev.end, allDay: ev.allDay, color: p.color, calendarId: ev.calendarId, rrule: ev.rrule || '', alerts: ev.alerts || [], location: ev.location, notes: ev.notes, sid: ev.sid };
   const i = demo.db.events.findIndex((x) => x.id === row.id);
   if (i >= 0) demo.db.events[i] = row; else demo.db.events.push(row);
   demoSave();
